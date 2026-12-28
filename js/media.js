@@ -8,7 +8,7 @@ export const openInput = b => new MB.Input({ source: new MB.BlobSource(b), forma
 
 function kindOf(f) {
   const t = f.type || '', n = (f.name || '').toLowerCase();
-  if (/\.glb$/.test(n)) return 'model'; if (/\.anime\.json$/.test(n)) return 'scene';
+  if (/\.(glb|vrm)$/.test(n)) return 'model'; if (/\.anime\.json$/.test(n)) return 'scene';
   if (t.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/.test(n)) return 'image';
   if (t.startsWith('audio/') || /\.(mp3|wav|m4a|aac|ogg|opus|flac)$/.test(n)) return 'audio';
   if (t.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/.test(n)) return 'video';
@@ -24,7 +24,7 @@ export async function importFile(file, extra = {}) {
   const kind = extra.kind || kindOf(file); if (!kind) throw new Error('صيغة غير مدعومة');
   const a = { id: uid(), name: file.name || 'ملف', kind, blob: file, dur: 0, w: 0, h: 0, ...extra };
   a.url = URL.createObjectURL(file);
-  if (kind === 'model') { a.dur = 3600; a.hasAudio = false; await (await import('./three-d.js')).loadModel3(a); S.assets.set(a.id, a); if (!extra.id) saveAsset(a); return a; }
+  if (kind === 'model') { a.dur = 3600; a.hasAudio = false; a.vrm = /\.vrm$/i.test(a.name); if (!a.vrm) await (await import('./three-d.js')).loadModel3(a); S.assets.set(a.id, a); if (!extra.id) saveAsset(a); return a; }
   if (kind === 'scene') { const A = AN = await import('./anime.js'), j = JSON.parse(await file.text()); a.scene = A.check(j.scene); a.w = clamp(+j.w || 1080, 2, 4000); a.h = clamp(+j.h || 1920, 2, 4000); a.dur = a.scene.dur; a.hasAudio = false; a.name = a.scene.title; await A.loadScene(a.scene); S.assets.set(a.id, a); if (!extra.id) saveAsset(a); await thumbs(a); emit('thumbs'); return a; }
   if (kind === 'image') { a.img = await createImageBitmap(file); a.w = a.img.width; a.h = a.img.height; a.dur = 3600; }
   else {

@@ -1,0 +1,2 @@
+- aoi.vrm: "VRM1_Constraint_Twist_Sample", (c) 2022 pixiv Inc., VRM Public License 1.0 (redistribution, modification and commercial use allowed), https://github.com/pixiv/three-vrm
+- sakura.vrm: "Pink Claw-Clip Girl", CC0 1.0, https://github.com/H0541yomi/pink-vtuber
