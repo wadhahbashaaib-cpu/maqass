@@ -6,6 +6,7 @@ import { FILTERS, FX, TRANS } from './gl.js';
 import { FONTS, MODES, ANIMS, TEMPLATES, captions, dirtyCaps, clearMeasure, loadFont, loadFonts } from './text.js';
 import { SFX, MUSIC } from './audio.js';
 import * as AI from './ai.js';
+import { GUIDE } from './anime.js';
 
 const r2 = v => Math.round(v * 100) / 100, keys = o => Object.keys(o);
 const MOTION = { main: ['none', 'in', 'out', 'left', 'right', 'flip3', 'swing3', 'tilt3', 'fly3'], overlays: ['none', 'pop', 'fade', 'rise', 'in', 'flip3', 'swing3', 'tilt3', 'fly3'] };
@@ -64,7 +65,10 @@ texts and captions: font(${keys(FONTS).join('|')}), size(title 90-140, captions 
 d3: text,start,dur,font,mat(${MAT.join('|')}),color,side,depth,x,y(-.5...5, 0 center, negative y is up),scale,rx,ry,rz,anim(${ANIM3.join('|')}),speed,inA,outA(${IN3.join('|')}),light. shapes: ${SHAPE.join('|')}.
 audios: start,vol,speed,fadeIn,fadeOut,enh. enh cleans up speech.
 filters: ${keys(FILTERS).join('|')}. fx: ${keys(FX).join('|')}. transitions: ${keys(TRANS).join('|')}. music: ${keys(MUSIC).join('|')}. sfx: ${keys(SFX).join('|')}. caption templates: ${keys(TEMPLATES).join('|')}. ratios: ${keys(RATIOS).join('|')}.
-Keep titles away from the face and from captions (captions sit near y .74).`;
+Keep titles away from the face and from captions (captions sit near y .74).
+
+scene {scene:{...}, as:"main"|"overlay", id?:clip to replace, start?} is the operation behind the draw_scene tool.
+${GUIDE}`;
 
 // ui: دوال يمرّرها ui.js (إضافة موسيقى، ثلاثي الأبعاد، نافذة التصدير…)
 export function makeOps(ui) {
@@ -92,6 +96,7 @@ export function makeOps(ui) {
     async captions(o) { const st = S.p.capStyle, t = structuredClone(st); if (o.template) { if (!TEMPLATES[o.template]) throw new Error('unknown template'); Object.assign(t, { shadow: 0, bgA: .8 }, TEMPLATES[o.template][1]); } put(t, SPEC.caps, o.props); const re = t.maxWords !== st.maxWords; if (!S.p.caps.length) need(); Object.assign(st, t, o.props?.on == null ? { on: true } : {}); if (!S.p.caps.length) AI.buildCaptions(); else if (re) ui.regroup(); await fonts(); return `${S.p.caps.length} caption lines`; },
     async fix_captions(o) { let n = 0; for (const l of o.lines || []) { const { c } = get(l.id, 'caps'), t = String(l.text ?? '').trim(); if (t) { AI.retext(c, t); n++; } } dirtyCaps(); return `fixed ${n}`; },
     async delete_captions(o) { if (o.all) S.p.caps = []; else { const x = new Set([].concat(o.ids || [])); S.p.caps = S.p.caps.filter(c => !x.has(c.id)); } dirtyCaps(); },
+    async scene(o) { const a = await ui.scene(o.scene), P = S.p; if (o.id) { const { c } = get(o.id, 'main', 'overlays'), whole = c.in < .01 && Math.abs(c.out - (S.assets.get(c.asset)?.dur ?? 0)) < .05; c.asset = a.id; c.out = whole ? a.dur : Math.min(c.out, a.dur); if (c.in >= c.out) c.in = 0; return `scene updated, clip id ${c.id}, ${r2(a.dur)} s`; } const c = newClip(a); if (o.as === 'overlay') { Object.assign(c, { fit: 'contain', scale: 2, start: clamp(Number(o.start) || 0, 0, Math.max(0, S.dur - .3)) }); P.overlays.push(c); } else { c.fit = 'cover'; P.main.push(c); } return `scene added, clip id ${c.id}, ${r2(a.dur)} s`; },
     async project(o) { if (o.ratio) { if (!RATIOS[o.ratio]) throw new Error('unknown ratio'); S.p.ratio = o.ratio; S.p.ratioSet = true; } put(S.p, { bg: 'c', duck: 'b', name: 't' }, Object.fromEntries(['bg', 'duck', 'name'].filter(k => o[k] != null).map(k => [k, o[k]]))); },
     async seek(o) { ui.seek(num(o.at, 'at')); }, async open_export() { if (!S.dur) throw new Error('empty project'); ui.export(); return 'the export window is open; the user must press start'; },
     async undo(o) { let n = 0; for (let i = 0; i < clamp(Math.round(Number(o.steps) || 1), 1, 20); i++) n += undo(-1) ? 1 : 0; await fonts(); return `undid ${n}`; }
@@ -106,7 +111,7 @@ export function makeOps(ui) {
 // ورقة لقطات من الفيديو مع توقيت كل لقطة، تُرسل فقط إذا فعّل المستخدم ذلك
 export async function sheet(n = 12) {
   layout(); const T = Array.from({ length: n }, (_, i) => S.mainEnd * (i + .5) / n), cv = document.createElement('canvas'), [a, b] = RATIOS[S.p.ratio], w = b > a ? 230 : 380, hh = Math.round(w * (b > a ? 16 / 9 : 9 / 16)), col = b > a ? 6 : 4; cv.width = w * col; cv.height = hh * Math.ceil(n / col); const g = cv.getContext('2d'), open = new Map(); g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);
-  try { for (let i = 0; i < n; i++) { const t = T[i], c = S.p.main.find(c => t >= c.start && t < c.start + cdur(c)); if (!c) continue; const s = S.assets.get(c.asset), at = c.in + (t - c.start) * c.speed; let im = s.img; if (s.kind === 'video') { im = s.thumbs?.[Math.min(s.thumbs.length - 1, Math.floor(at / s.thumbStep))]; if (s.wc) try { if (!open.has(s.id)) { const inp = openInput(s.blob); open.set(s.id, new MB.CanvasSink(await inp.getPrimaryVideoTrack(), { width: Math.round(Math.min(w, hh * s.w / s.h)) })); } im = (await open.get(s.id).getCanvas(at))?.canvas || im; } catch { } } const x = i % col * w, y = Math.floor(i / col) * hh; if (im) { const k = Math.min(w / im.width, hh / im.height); g.drawImage(im, x + (w - im.width * k) / 2, y + (hh - im.height * k) / 2, im.width * k, im.height * k); } g.fillStyle = '#000b'; g.fillRect(x, y, 74, 24); g.fillStyle = '#fff'; g.font = '16px sans-serif'; g.textAlign = 'left'; g.direction = 'ltr'; g.fillText(fmt(t), x + 6, y + 17); } } finally { open.clear(); }
+  try { for (let i = 0; i < n; i++) { const t = T[i], c = S.p.main.find(c => t >= c.start && t < c.start + cdur(c)); if (!c) continue; const s = S.assets.get(c.asset), at = c.in + (t - c.start) * c.speed; let im = s.img; if (s.kind === 'scene') im = s.thumbs?.[Math.min(s.thumbs.length - 1, Math.floor(at / s.thumbStep))]; if (s.kind === 'video') { im = s.thumbs?.[Math.min(s.thumbs.length - 1, Math.floor(at / s.thumbStep))]; if (s.wc) try { if (!open.has(s.id)) { const inp = openInput(s.blob); open.set(s.id, new MB.CanvasSink(await inp.getPrimaryVideoTrack(), { width: Math.round(Math.min(w, hh * s.w / s.h)) })); } im = (await open.get(s.id).getCanvas(at))?.canvas || im; } catch { } } const x = i % col * w, y = Math.floor(i / col) * hh; if (im) { const k = Math.min(w / im.width, hh / im.height); g.drawImage(im, x + (w - im.width * k) / 2, y + (hh - im.height * k) / 2, im.width * k, im.height * k); } g.fillStyle = '#000b'; g.fillRect(x, y, 74, 24); g.fillStyle = '#fff'; g.font = '16px sans-serif'; g.textAlign = 'left'; g.direction = 'ltr'; g.fillText(fmt(t), x + 6, y + 17); } } finally { open.clear(); }
   return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('image failed')), 'image/jpeg', .82));
 }
 export const WHY = { bad_key: 'المفتاح غير صحيح أو موقوف. غيّره من «إعدادات الربط».', no_credit: 'رصيد مفتاحك خلص. اشحنه من موقع Claude Console ثم جرّب.', offline: 'ما قدرت أتصل بالإنترنت. تأكد من الاتصال وجرّب.', busy: 'Claude عليه ضغط الآن. جرّب بعد دقيقة.', not_granted: 'لم يُسمح لـ Claude بالعمل هنا. أعد فتح الصفحة واضغط سماح.', sampling_disabled: 'Claude غير متاح لهذا الحساب.', rate_limited: 'وصلت حد الاستخدام مؤقتاً. جرّب بعد قليل.', session_expired: 'انتهت الجلسة. سجّل دخولك من جديد.', refused: 'لم أستطع تنفيذ هذا الطلب. جرّب صياغة ثانية.', empty_completion: 'لم يصل رد. جرّب مرة ثانية.', prompt_too_large: 'المشروع كبير على طلب واحد. حدّد جزءاً منه.', tools_unavailable: 'هذا التطبيق لا يسمح لي بالتعديل. افتح الصفحة من claude.ai في متصفح اللابتوب.' };

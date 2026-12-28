@@ -8,7 +8,7 @@ export const openInput = b => new MB.Input({ source: new MB.BlobSource(b), forma
 
 function kindOf(f) {
   const t = f.type || '', n = (f.name || '').toLowerCase();
-  if (/\.glb$/.test(n)) return 'model';
+  if (/\.glb$/.test(n)) return 'model'; if (/\.anime\.json$/.test(n)) return 'scene';
   if (t.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/.test(n)) return 'image';
   if (t.startsWith('audio/') || /\.(mp3|wav|m4a|aac|ogg|opus|flac)$/.test(n)) return 'audio';
   if (t.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/.test(n)) return 'video';
@@ -19,11 +19,13 @@ const videoMeta = url => new Promise((ok, no) => {
   v.onloadedmetadata = () => { clearTimeout(bad); ok(v); }; v.onerror = () => { clearTimeout(bad); no(new Error('unsupported')); }; v.src = url;
 });
 
+let AN = null; export const sceneSource = (key, a, t, short) => ({ src: AN.sceneFrame(key, a, t, short), w: a.w, h: a.h });
 export async function importFile(file, extra = {}) {
   const kind = extra.kind || kindOf(file); if (!kind) throw new Error('صيغة غير مدعومة');
   const a = { id: uid(), name: file.name || 'ملف', kind, blob: file, dur: 0, w: 0, h: 0, ...extra };
   a.url = URL.createObjectURL(file);
   if (kind === 'model') { a.dur = 3600; a.hasAudio = false; await (await import('./three-d.js')).loadModel3(a); S.assets.set(a.id, a); if (!extra.id) saveAsset(a); return a; }
+  if (kind === 'scene') { const A = AN = await import('./anime.js'), j = JSON.parse(await file.text()); a.scene = A.check(j.scene); a.w = clamp(+j.w || 1080, 2, 4000); a.h = clamp(+j.h || 1920, 2, 4000); a.dur = a.scene.dur; a.hasAudio = false; a.name = a.scene.title; await A.loadScene(a.scene); S.assets.set(a.id, a); if (!extra.id) saveAsset(a); await thumbs(a); emit('thumbs'); return a; }
   if (kind === 'image') { a.img = await createImageBitmap(file); a.w = a.img.width; a.h = a.img.height; a.dur = 3600; }
   else {
     try {
@@ -45,7 +47,7 @@ export async function importFile(file, extra = {}) {
 
 // ---------- audio ----------
 export function audioOf(a) {
-  if (a.kind === 'image' || a.kind === 'model') return Promise.resolve(null);
+  if (a.kind === 'image' || a.kind === 'model' || a.kind === 'scene') return Promise.resolve(null);
   return a.audioP ||= (async () => {
     let buf = null;
     try {
@@ -82,6 +84,7 @@ async function thumbs(a) {
   if (a.kind === 'image') { const c = canvas(H * a.w / a.h, H); c.getContext('2d').drawImage(a.img, 0, 0, c.width, H); a.thumbs = [c]; a.thumbStep = 1e9; return; }
   const n = clamp(Math.ceil(a.dur / 1.5), 1, 48), step = a.dur / n, w = Math.round(H * a.w / a.h); a.thumbs = []; a.thumbStep = step;
   const ts = [...Array(n)].map((_, i) => i * step + Math.min(.05, step / 2));
+  if (a.kind === 'scene') { for (const t of ts) { const c = canvas(w, H); AN.drawScene(c.getContext('2d'), a.scene, t, c.width, c.height); a.thumbs.push(c); } return; }
   const push = src => { const c = canvas(w, H); c.getContext('2d').drawImage(src, 0, 0, w, H); a.thumbs.push(c); if (a.thumbs.length % 8 === 1) emit('thumbs'); };
   try {
     if (!a.wc) throw 0; const sink = new MB.CanvasSink(await openInput(a.blob).getPrimaryVideoTrack(), { width: w, height: H, fit: 'fill', poolSize: 1 });
@@ -121,6 +124,7 @@ export function syncVideos(t, playing) {
 }
 export function previewSource(c) {
   const a = S.assets.get(c.asset); if (!a) return null; if (a.kind === 'image') return { src: a.img, w: a.w, h: a.h, still: true };
+  if (a.kind === 'scene') return sceneSource(c.id, a, clamp(c.in + (S.t - c.start) * c.speed, c.in, c.out - .001), S.playing ? 540 : 720);
   const e = pool.find(p => p.clip === c.id); if (!e || e.v.readyState < 2 || e.v.seeking && !S.playing) return { w: a.w, h: a.h };
   return { src: e.v, w: a.w, h: a.h };
 }

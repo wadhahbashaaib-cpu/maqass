@@ -1,7 +1,7 @@
 // التصدير: كل إطار يُركَّب بدقته الكاملة ثم يُرمَّز محلياً، بلا رفع وبلا علامة مائية
 import * as MB from 'mediabunny';
 import { S, size, cdur, layout } from './core.js';
-import { AC, openInput, seek } from './media.js';
+import { AC, openInput, seek, sceneSource } from './media.js';
 import { Renderer } from './gl.js';
 import { drawTexts, loadFonts } from './text.js';
 import { mixdown, schedule, prepareAudio } from './audio.js';
@@ -13,6 +13,7 @@ export const bitrate = (w, h, fps, q) => Math.round(w * h * Math.min(fps, 40) * 
 async function frames(c, fps, n0, n1, maxSide) {
   const a = S.assets.get(c.asset); if (a.kind === 'image') return { next: async () => ({ src: a.img, w: a.w, h: a.h, still: true }), close() {} };
   const time = n => Math.min(c.out - .001, Math.max(c.in, c.in + (n / fps - c.start) * c.speed)), k = Math.min(1, maxSide / Math.max(a.w, a.h));
+  if (a.kind === 'scene') { let n = n0; return { next: async () => sceneSource('x' + c.id, a, time(n++), Math.min(a.w, a.h) * k), close() {} }; }
   if (a.wc) {
     const inp = openInput(a.blob), sink = new MB.CanvasSink(await inp.getPrimaryVideoTrack(), { width: Math.round(a.w * k), height: Math.round(a.h * k), fit: 'fill', poolSize: 2 });
     const it = sink.canvasesAtTimestamps((function* () { for (let n = n0; n < n1; n++) yield time(n); })()); let last = null;

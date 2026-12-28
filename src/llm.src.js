@@ -26,13 +26,14 @@ export function connect(key) {
     try {
       const runner = client.beta.messages.toolRunner({
         model: MODEL, max_tokens: 32000, output_config: { effort: 'medium' }, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', thread: false, stream: true, max_iterations: 14, ...(system ? { system } : {}), messages: msgs,
-        tools: tools.map(t => betaTool({ name: t.name, description: t.description, inputSchema: t.inputSchema || { type: 'object', properties: {} }, run: async i => { const r = await t.execute(i || {}, { signal: signal || new AbortController().signal }); return typeof r === 'string' ? r : JSON.stringify(r ?? 'ok'); } }))
+        tools: tools.map(t => betaTool({ name: t.name, description: t.description, inputSchema: t.inputSchema || { type: 'object', properties: {} }, run: async i => { const r = await t.execute(i || {}, { signal: signal || new AbortController().signal }); if (r?.images) return [{ type: 'text', text: r.text }, ...await Promise.all(r.images.map(async b => ({ type: 'image', source: { type: 'base64', media_type: b.type, data: await b64(b) } })))]; return typeof r === 'string' ? r : JSON.stringify(r ?? 'ok'); } }))
       }, { signal });
       let last; for await (const st of runner) { cur = ''; st.on('text', d => { cur += d; const t = all(); if (t && t !== shown) { shown = t; onText?.({ text: t, delta: d }); } }); last = await st.finalMessage(); if (last.stop_reason === 'refusal') throw err('refused'); if (cur.trim()) say.push(cur); cur = ''; if (last.stop_reason !== 'tool_use') break; if (signal?.aborted) throw err('cancelled'); }
       const text = all(); if (!text) throw err('empty_completion'); return { text, truncated: last?.stop_reason === 'max_tokens' };
     } catch (e) { if (signal?.aborted) throw err('cancelled', e, all()); if (e && typeof e.code === 'string' && !(e instanceof Error)) throw e; throw err(code(e) || 'upstream_error', e, all()); }
   }
   sample.json = async (input, o) => { const { text } = await sample(input, o), i = text.search(/[[{]/), j = Math.max(text.lastIndexOf(']'), text.lastIndexOf('}')); try { return JSON.parse(text.slice(i, j + 1)); } catch (e) { throw err('invalid_json', e, text); } };
+  sample.toolImages = true;
   sample.limits = async () => ({ maxPromptBytes: 262144, tools: { maxCount: 16 }, images: { maxCount: 4, mediaTypes: ['image/jpeg'] } });
   return sample;
 }
