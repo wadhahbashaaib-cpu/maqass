@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>مقص لمونتاج الفيديو</title>
-<meta name="claude:search" content="محرر فيديو عربي كامل يعمل داخل المتصفح على الجوال والكمبيوتر، شبيه بكاب كات، ومعه Claude ينفّذ المونتاج بالكلام: خط زمني متعدد المسارات، قص ودمج، انتقالات، فلاتر ومؤثرات، نصوص متحركة، موسيقى ومؤثرات صوتية، حذف الصمت والكلمات الزائدة، كابشن عربي تلقائي كلمة بكلمة، نصوص ومجسمات ثلاثية الأبعاد متحركة مع استيراد GLB من بلندر، وتصدير MP4 بلا علامة مائية. Arabic video editor with auto captions, silence removal, 3D animated titles and models, and timeline, dark interface.">
+<meta name="claude:search" content="محرر فيديو عربي كامل يعمل داخل المتصفح على الجوال والكمبيوتر، شبيه بكاب كات، ومعه مساعد مستقل مجاني وClaude كخيار ينفّذان المونتاج بالكلام، واستوديو أنمي ثلاثي الأبعاد: خط زمني متعدد المسارات، قص ودمج، انتقالات، فلاتر ومؤثرات، نصوص متحركة، موسيقى ومؤثرات صوتية، حذف الصمت والكلمات الزائدة، كابشن عربي تلقائي كلمة بكلمة، نصوص ومجسمات ثلاثية الأبعاد متحركة مع استيراد GLB من بلندر، وتصدير MP4 بلا علامة مائية. Arabic video editor with auto captions, silence removal, 3D animated titles and models, and timeline, dark interface.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;700&family=Cairo:wght@800&family=Tajawal:wght@800&family=Almarai:wght@800&family=Changa:wght@700&family=El+Messiri:wght@700&family=Lalezar&family=Rakkas&family=Marhey:wght@700&family=Baloo+Bhaijaan+2:wght@800&family=Reem+Kufi:wght@700&family=Aref+Ruqaa:wght@700&family=Amiri:wght@700&family=Mirza:wght@700&display=swap">
 <meta name="theme-color" content="#1e1d20">
@@ -29,13 +29,24 @@
   <section id="empty">
     <svg viewBox="0 0 220 130" aria-hidden="true"><g class="film"><rect x="6" y="34" width="86" height="62" rx="5"/><rect x="128" y="34" width="86" height="62" rx="5"/></g><g class="holes"></g><g class="cut"><path d="M110 8v24M110 100v22" stroke-dasharray="5 6"/><circle cx="97" cy="82" r="8"/><circle cx="123" cy="82" r="8"/><path d="M101 75 119 40M119 75 101 40"/></g></svg>
     <h1>ابدأ مونتاجك الآن</h1>
-    <p>أضف فيديو من جهازك. المونتاج يتم على جهازك، ولا يُرفع أي ملف. وتقدر تطلب من Claude يمنتج لك.</p>
+    <p>أضف فيديو من جهازك. المونتاج يتم على جهازك، ولا يُرفع أي ملف. وتقدر تطلب من المساعد يمنتج لك.</p>
     <div><button id="pick" class="go">أضف فيديو أو صور</button><button id="demo">جرّب مشروعاً تجريبياً</button></div>
   </section>
 </main>
 <aside id="insp" aria-label="خصائص العنصر"></aside>
 <section id="bar" aria-label="التحكم"></section>
 <section id="tl" dir="ltr" aria-label="الخط الزمني"><div id="ruler"></div><div id="tracks"></div><div id="head"><i></i></div></section>
+<section id="home" aria-label="البداية" hidden>
+  <video id="homev" data-src="demo/hero.mp4" poster="demo/hero.jpg" muted loop playsinline aria-hidden="true"></video>
+  <div class="htop"><b class="brand2">مقص</b><span class="sp"></span><button id="homei">ثبّته كبرنامج</button><button id="homee">ادخل المحرر</button></div>
+  <div class="hbox">
+    <h1>اكتب المشهد.<br>وشوفه يتحرك.</h1>
+    <p>استوديو أنمي 3D ومونتاج فيديو كامل في متصفحك. مجاني، بلا إعلانات، وبلا علامة مائية.</p>
+    <form id="homef"><textarea id="homet" rows="2" aria-label="وصف المشهد" placeholder="بطل وجهه مخفي يمشي في المدينة ليلاً ثم يشحن طاقته"></textarea><button class="go">اصنع المشهد</button></form>
+    <div id="homec"><button>بنت تمشي في حقل زهور ثم تلوّح وتضحك</button><button>قتال في ساحة معبد وقت الغروب</button><button>بطل يطير فوق الغيوم</button></div>
+    <div class="hact"><button id="homep">أمنتج فيديو من جهازي</button><button id="homed">جرّب مشروعاً تجريبياً</button></div>
+  </div>
+</section>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog id="dlg"></dialog>
 <input id="file" type="file" multiple hidden accept="video/*,image/*,audio/*,.mp4,.mov,.webm,.mkv,.m4a,.mp3,.wav,.glb,.vrm">

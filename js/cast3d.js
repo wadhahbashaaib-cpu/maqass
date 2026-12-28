@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMMetaLoaderPlugin, VRMUtils } from '../vendor/three/three-vrm.min.js';
 import { S, clamp, lerp } from './core.js';
+import { getSet, SETS } from './sets3d.js';
+export { SETS };
 
 const FILES = { aoi: 'cast/aoi.vrm', sakura: 'cast/sakura.vrm' }, TAU = Math.PI * 2, rnd = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }, io = x => x * x * (3 - 2 * x), eo = x => 1 - (1 - x) ** 3;
 // ذراع: [إنزال، للأمام، ثني المرفق، تأرجح، رفع الساعد] ساق: [للأمام، للخارج، ثني الركبة]
@@ -34,14 +36,14 @@ const full = p => ({ ...Z, ...p }), mixP = (a, b, k) => { const o = {}; for (con
 const FACE = { calm: {}, happy: { happy: .55 }, laugh: { happy: 1, aa: .55 }, angry: { angry: 1 }, shout: { angry: .9, aa: .95 }, sad: { sad: .85 }, cry: { sad: 1, blink: .35 }, shock: { surprised: 1, oh: .35 }, smirk: { relaxed: .5, angry: .35 }, closed: { blink: 1 }, determined: { angry: .55 } };
 
 let R, scene, cam, key, amb; const rigs = new Map(), loading = new Map();
-function init() { if (R) return; R = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); R.setClearColor(0, 0); scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(20, 1, .1, 60); key = new THREE.DirectionalLight('#ffffff', 2.1); amb = new THREE.AmbientLight('#ffffff', .8); scene.add(key, key.target, amb); }
+function init() { if (R) return; R = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); R.setClearColor(0, 0); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.shadowMap.autoUpdate = false; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(20, 1, .1, 60); key = new THREE.DirectionalLight('#ffffff', 2.1); amb = new THREE.AmbientLight('#ffffff', .8); scene.add(key, key.target, amb); }
 const REG = { hair: /hair/i, eyes: /EyeIris/i, top: /Tops|Puffer_(Shell|Lining)|Cardigan_Knit/i, bottom: /Bottoms|Skirt/i, face: /FACE|EYE|_Face_|^Face_/, eye: /EYE|Brow|Eyel/ };
 async function rig(model, id) { // نسخة مستقلة لكل شخصية لأن حركة الشعر لها ذاكرة
   init(); const k = model + '#' + id; if (rigs.has(k)) return rigs.get(k); if (loading.has(k)) return loading.get(k);
   const p = (async () => {
     let buf; if (FILES[model]) { const r = await fetch(FILES[model]); if (!r.ok) throw new Error('شخصيات 3D متوفرة في الموقع المستقل فقط'); buf = await r.arrayBuffer(); } else { const a = S.assets.get(model); if (!a) throw new Error('ملف الشخصية غير موجود في المشروع'); buf = await a.blob.arrayBuffer(); }
     const L = new GLTFLoader(); L.register(q => new VRMLoaderPlugin(q, { metaPlugin: new VRMMetaLoaderPlugin(q, { acceptLicenseUrls: ['https://vrm.dev/licenses/1.0/', 'https://creativecommons.org/publicdomain/zero/1.0/'] }) })); const v = (await L.parseAsync(buf, '')).userData.vrm; if (!v?.humanoid) throw new Error('الملف ليس شخصية VRM'); VRMUtils.rotateVRM0(v);
-    const root = new THREE.Group(), piv = new THREE.Group(); root.add(piv); piv.add(v.scene); root.visible = false; scene.add(root); const mats = new Set(); v.scene.traverse(o => { o.frustumCulled = false; if (o.isMesh) [].concat(o.material).forEach(m => mats.add(m)); });
+    const root = new THREE.Group(), piv = new THREE.Group(); root.add(piv); piv.add(v.scene); root.visible = false; scene.add(root); const mats = new Set(); v.scene.traverse(o => { o.frustumCulled = false; if (o.isMesh) o.castShadow = true; if (o.isMesh) [].concat(o.material).forEach(m => mats.add(m)); });
     v.humanoid.resetNormalizedPose(); v.update(0); v.scene.updateMatrixWorld(true); const y = n => v.humanoid.getRawBoneNode(n)?.getWorldPosition(new THREE.Vector3()).y ?? 0, h = y('head') + .24;
     const o = { v, root, piv, h, foot: Math.min(y('leftFoot'), y('rightFoot')), hips: y('hips'), mats: [...mats].map(m => ({ m, c: m.color?.clone(), s: m.shadeColorFactor?.clone(), map: m.map, sm: m.shadeMultiplyTexture, name: m.name })), f: null }; rigs.set(k, o); return o;
   })(); loading.set(k, p); p.finally(() => loading.delete(k)).catch(() => {}); return p;
@@ -65,19 +67,26 @@ function apply(o, p, a, t) {
     set(s + 'UpperArm', -q[3], -q[1] * d, -q[0] * d); set(s + 'LowerArm', 0, -q[2] * d, q[4] * d); set(s + 'Hand', 0, 0, 0); set(s + 'UpperLeg', -l[0], 0, l[1] * d); set(s + 'LowerLeg', l[2], 0, 0); set(s + 'Foot', clamp(l[0] - l[2], -.5, .7) * .9, 0, -l[1] * d);
     for (const n of FING) for (const [j, k] of [['Proximal', 1.35], ['Intermediate', 1.55], ['Distal', 1]]) set(s + n + j, 0, 0, -(a.act === 'point' && s === 'right' && n === 'Index' ? .02 : f) * k * d); set(s + 'ThumbProximal', 0, f * .45 * d, 0); set(s + 'ThumbDistal', 0, f * .8 * d, 0);
   }
-  const E = o.v.expressionManager; if (E) { for (const x of ['happy', 'angry', 'sad', 'relaxed', 'surprised', 'blink', 'aa', 'ih', 'ou', 'ee', 'oh']) E.setValue(x, 0); const f = { ...FACE[a.face] }; if (a.talk) { const s = Math.abs(Math.sin(t * 15) * .6 + Math.sin(t * 9.3) * .45), v = ['aa', 'ih', 'ou', 'aa', 'ee', 'oh'][Math.floor(t * 7) % 6]; f[v] = Math.max(f[v] || 0, s * .85); } if (!f.blink && !f.happy && t % 3.6 < .13) f.blink = 1; for (const x in f) E.setValue(x, f[x]); }
+  const E = o.v.expressionManager; if (E) { for (const x of ['happy', 'angry', 'sad', 'relaxed', 'surprised', 'blink', 'aa', 'ih', 'ou', 'ee', 'oh']) E.setValue(x, 0); const f = { ...FACE[a.face] }; if (a.talk) { const s = Math.abs(Math.sin(t * 15) * .6 + Math.sin(t * 9.3) * .45), v = ['aa', 'ih', 'ou', 'aa', 'ee', 'oh'][Math.floor(t * 7) % 6]; f[v] = Math.max(f[v] || 0, s * .85); } if (!f.blink && !f.happy && (t + 2.1) % 3.6 < .13) f.blink = 1; for (const x in f) E.setValue(x, f[x]); }
 }
-// يرسم الشخصية في إطار كامل. X,Y موضع القدمين بالبكسل، px بكسل لكل متر
-export function drawCast(c, t, W, H, X, Y, px, m, tone, fps) {
+// v: {W,H,zoom,roll,orbit}، والموضع بالمتر من مركز النظر. الكاميرا ثابتة عند الأصل والعالم يتحرك أمامها
+const D = 5.2, UM = 1.6 / 62;
+function lens(v) { init(); if (R.domElement.width !== v.W || R.domElement.height !== v.H) R.setSize(v.W, v.H, false); cam.fov = 2 * Math.atan(100 * UM / v.zoom / 2 / D) * 180 / Math.PI; cam.aspect = v.W / v.H; cam.far = 900; cam.position.set(0, 0, D); cam.rotation.set(0, 0, v.roll); cam.updateProjectionMatrix(); }
+export function drawSet(place, time, t, v, off, cast) { // المكان مع ظلال الشخصيات عليه
+  lens(v); const s = getSet(place, time); if (!s.g.parent) scene.add(s.g); s.tick(t); s.g.rotation.y = v.orbit; const [x, y] = off, c = Math.cos(v.orbit), n = Math.sin(v.orbit); s.g.position.set(x * c, y, -x * n); s.g.visible = true; scene.fog = s.fog; key.visible = amb.visible = false; const mats = [];
+  for (const r of rigs.values()) { r.root.visible = cast.includes(r); if (r.root.visible) for (const { m } of r.mats) { mats.push([m, m.colorWrite, m.depthWrite]); m.colorWrite = m.depthWrite = false; } }
+  s.g.updateMatrixWorld(true); R.shadowMap.needsUpdate = true; R.render(scene, cam); for (const [m, a, b] of mats) { m.colorWrite = a; m.depthWrite = b; } s.g.visible = false; scene.fog = null; key.visible = amb.visible = true; return R.domElement;
+}
+export const loadSets = () => init();
+export function drawCast(c, t, v, X, Y, m, tone, fps, only) {
   const o = rigs.get(c.look.model + '#' + c.id); if (!o) return null; let i = c.acts.length - 1; while (i > 0 && c.acts[i].t > t) i--; const a = c.acts[i], dir = c.face === 'left' ? -1 : 1;
   const at = t => { let j = c.acts.length - 1; while (j > 0 && c.acts[j].t > t) j--; const b = c.acts[j]; let p = full(A[b.act](t - b.t)), y = b.yaw ?? (p.yaw || (b.turn ?? .3) * 45); if (j && t - b.t < .22) { const q = c.acts[j - 1], k = io((t - b.t) / .22), pp = full(A[q.act](t - q.t)); y = lerp(q.yaw ?? (pp.yaw || (q.turn ?? .3) * 45), y, k); p = mixP(pp, p, k); } return [p, y, b]; };
-  const pose = tt => { const [p, y, b] = at(tt); apply(o, p, b, tt); o.root.rotation.set(0, (y * dir + m.yaw) * Math.PI / 180, 0); o.piv.position.set(0, 0, 0); o.piv.rotation.set(0, 0, 0); o.v.scene.position.set(0, 0, 0); if (p.pitch) { o.v.scene.position.y = -o.hips; o.piv.position.y = o.hips * (p.pitch < 0 ? 1 - .82 * Math.min(1, -p.pitch / 1.5) : 1); o.piv.rotation.x = p.pitch; } return p; };
-  if (R.domElement.width !== W || R.domElement.height !== H) R.setSize(W, H, false);
-  const D = 5.2, vis = H / px; cam.fov = 2 * Math.atan(vis / 2 / D) * 180 / Math.PI; cam.aspect = W / H; cam.position.set(0, 0, D); cam.rotation.set(0, 0, 0); cam.updateProjectionMatrix();
-  const ground = p => { o.root.position.set((X - W / 2) / px + p.x * dir, -(Y - H / 2) / px, 0); o.root.scale.setScalar(m.k); if (!p.pitch) { o.v.humanoid.update(); o.v.scene.updateMatrixWorld(true); const w = new THREE.Vector3(), fy = n => { o.v.humanoid.getRawBoneNode(n).getWorldPosition(w); return w.y; }, low = Math.min(fy('leftFoot'), fy('rightFoot')); o.root.position.y += -(Y - H / 2) / px + o.foot * m.k - low; } o.root.position.y += p.air * m.k; o.root.updateMatrixWorld(true); };
+  const pose = tt => { const [p, y, b] = at(tt); apply(o, p, b, tt); o.root.rotation.set(0, (y * dir + m.yaw) * Math.PI / 180 + v.orbit, 0); o.piv.position.set(0, 0, 0); o.piv.rotation.set(0, 0, 0); o.v.scene.position.set(0, 0, 0); if (p.pitch) { o.v.scene.position.y = -o.hips; o.piv.position.y = o.hips * (p.pitch < 0 ? 1 - .82 * Math.min(1, -p.pitch / 1.5) : 1); o.piv.rotation.x = p.pitch; } return p; };
+  if (!only) lens(v); const oc = Math.cos(v.orbit), on = Math.sin(v.orbit);
+  const ground = p => { const xx = X + p.x * dir; o.root.position.set(xx * oc, Y, -xx * on); o.root.scale.setScalar(m.k); if (!p.pitch) { o.v.humanoid.update(); o.v.scene.updateMatrixWorld(true); const w = new THREE.Vector3(), fy = n => { o.v.humanoid.getRawBoneNode(n).getWorldPosition(w); return w.y; }, low = Math.min(fy('leftFoot'), fy('rightFoot')); o.root.position.y += Y + o.foot * m.k - low; } o.root.position.y += p.air * m.k; o.root.updateMatrixWorld(true); };
   // حركة الشعر والملابس: نكمل من الإطار السابق أو نعيد نصف ثانية تمهيد
   const dt = 1 / Math.min(fps, 24), f = t; if (o.f == null || f < o.f || f - o.f > dt * 3.5 || o.key !== c) { const s0 = Math.max(0, t - .5); ground(pose(s0)); o.v.springBoneManager?.reset(); for (let s = s0 + dt; s < t - 1e-4; s += dt) { ground(pose(s)); o.v.update(dt); } }
   const p = pose(t); ground(p); if (f !== o.f || o.key !== c) o.v.update(dt); else o.v.update(0); o.f = f; o.key = c;
   const hide = c.look.hide === 'none' ? 0 : c.reveal == null ? 1 : 1 - clamp((t - c.reveal) / .5, 0, 1); dress(o, c.look, hide, tone); key.color.set(tone[0]); key.position.set(1.6, 2.4, 3); amb.color.set(tone[1]).lerp(new THREE.Color('#ffffff'), .62);
-  for (const r of rigs.values()) r.root.visible = r === o; R.render(scene, cam); return R.domElement;
+  if (only) return o; for (const r of rigs.values()) r.root.visible = r === o; R.render(scene, cam); return R.domElement;
 }
