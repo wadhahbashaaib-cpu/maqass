@@ -1,3 +1,4 @@
 depth.onnx  Depth Anything V2 Small, Apache-2.0  https://huggingface.co/onnx-community/depth-anything-v2-small
 face.onnx   deepghs/anime_face_detection v1.4_n, MIT  https://huggingface.co/deepghs/anime_face_detection
 eye.onnx    deepghs/anime_eye_detection v1.0_n, OpenRAIL  https://huggingface.co/deepghs/anime_eye_detection
+points.*    hysts/anime-face-detector, HRNetV2 anime face landmarks, MIT, weights packed to 6 bit  https://github.com/hysts/anime-face-detector

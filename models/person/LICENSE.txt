@@ -1,0 +1,1 @@
+person.*, small.onnx  SkyTNT anime-segmentation (ISNet), Apache-2.0, weights packed to 6 bit  https://huggingface.co/skytnt/anime-seg

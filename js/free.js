@@ -7,8 +7,8 @@ async function api(path, body, signal, method) {
 }
 const nap = (ms, signal) => new Promise((ok, no) => { const t = setTimeout(ok, ms); signal?.addEventListener('abort', () => { clearTimeout(t); no(err('cancelled')); }, { once: true }); });
 // النماذج القوية بالعربي، من الأفضل. نستبعد النسخ المعدّلة بلا ضوابط
-const RANK = [/Qwen4-\d\dB/i, /Qwen3\.\d-(27|35|32|30)B/i, /Qwen3-(14|30|32)B/i, /Qwen3-8B/i], RAW = /heretic|uncens|ablit|erotic|nsfw|\brp\b|roleplay|-UD-/i; let list = [], at = 0;
-async function models(signal) { if (Date.now() - at < 12e4 && list.length) return list; const l = await api('status/models?type=text', null, signal); list = l.filter(m => m.count > 0 && !RAW.test(m.name)).map(m => [RANK.findIndex(r => r.test(m.name)), m.eta, m.name]).filter(([r]) => r >= 0).sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (list.some(m => m[0] < 3)) list = list.filter(m => m[0] < 3); list = list.map(m => m[2]); // القوية أولاً، والصغيرة فقط إذا ما فيه غيرها
+const RANK = [/Qwen4-\d\dB/i, /Qwen3\.\d-(27|35|32|30)B/i, /Qwen3\.\d-Flash/i, /Qwen3-(14|30|32)B/i, /Qwen3\.\d-9B/i, /Qwen3-8B/i], RAW = /heretic|uncens|ablit|erotic|nsfw|\brp\b|roleplay|-UD-/i; let list = [], at = 0;
+async function models(signal) { if (Date.now() - at < 12e4 && list.length) return list; const l = await api('status/models?type=text', null, signal); list = l.filter(m => m.count > 0 && !RAW.test(m.name)).map(m => [RANK.findIndex(r => r.test(m.name)), m.eta, m.name]).filter(([r]) => r >= 0).sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (list.some(m => m[0] < 4)) list = list.filter(m => m[0] < 4); list = list.map(m => m[2]); // القوية أولاً، والصغيرة فقط إذا ما فيه غيرها
   at = Date.now(); if (!list.length) throw err('busy', 'no model online'); return list; }
 async function gen(prompt, o = {}) { let last; for (let k = 0; k < 2; k++) try { return await once(prompt, k, o); } catch (e) { last = e; if (e.message !== 'empty') throw e; } throw last; } // رد فاضي: نجرّب نموذجاً ثانياً
 async function once(prompt, skip, { max = 480, temp = .3, signal, wait = 75, onWait } = {}) {
@@ -18,7 +18,9 @@ async function once(prompt, skip, { max = 480, temp = .3, signal, wait = 75, onW
 const chat = l => l.map(m => `<|im_start|>${m.role}\n${m.content}<|im_end|>\n`).join('') + '<|im_start|>assistant\n<think>\n\n</think>\n\n';
 const cutMid = (t, n) => t.length > n ? t.slice(0, n * .7) + '\n…\n' + t.slice(-n * .3) : t; // المشروع الطويل ما يدخل كله
 const READS = /^(read_|transcribe)/;
-const grab = t => { const i = t.search(/[[{]/); for (let k = t.length; i >= 0 && k > i; k--) if (/[\]}]/.test(t[k - 1])) try { return JSON.parse(t.slice(i, k)); } catch { } throw err('invalid_json', 'bad json', t); };
+export const grab = (t, cutOk) => { const i = t.search(/[[{]/); for (let k = t.length; i >= 0 && k > i; k--) if (/[\]}]/.test(t[k - 1])) try { return JSON.parse(t.slice(i, k)); } catch { }
+  if (cutOk && i >= 0) { let q = 0, st = [], at = 0, end = ''; for (let k = i; k < t.length; k++) { const c = t[k]; if (q) { if (c === '\\') k++; else if (c === '"') q = 0; } else if (c === '"') q = 1; else if (c === '{' || c === '[') st.push(c === '{' ? '}' : ']'); else if (c === '}' || c === ']') { st.pop(); at = k + 1; end = [...st].reverse().join(''); } } try { return JSON.parse(t.slice(i, at) + end); } catch { } } // الرد انقطع في آخره: ناخذ الكامل منه
+  throw err('invalid_json', 'bad json', t); };
 export async function free(msgs, { tools = [], signal, onText, onWait, max } = {}) { // نفس شكل Claude وGemini حتى يركب مكانهم
   const [s, ...rest] = msgs.map(m => ({ role: m.role, content: m.content })), use = tools.length ? `\n\n# Tools\nFirst write one short Arabic sentence saying what you are doing for the user, in their dialect. Then act: write one or more blocks exactly like this and nothing after them. Put every edit the request needs in one edit call, each only once:\n<tool_call>\n{"name":"tool","arguments":{}}\n</tool_call>\nIf you must read something first (read_project, read_speech, transcribe), call only that; its result comes back in the next turn. If the user only asks a question, answer in one or two short Arabic sentences with no tool_call. Never claim something you did not do with a tool.\n<tools>\n${tools.map(t => JSON.stringify({ name: t.name, description: t.description, parameters: t.inputSchema })).join('\n')}\n</tools>` : '', L = [{ role: 'system', content: String(s.content).replace('You are Claude,', 'You are the assistant') + use }, ...rest.map(m => ({ role: m.role === 'system' ? 'user' : m.role, content: cutMid(String(m.content), 15000) }))]; let said = '', acted = false;
   let pushed = false;
@@ -32,7 +34,7 @@ export async function free(msgs, { tools = [], signal, onText, onWait, max } = {
   }
   return { text: said || 'تم.', truncated: false };
 }
-free.json = async (input, o) => grab((await free(typeof input === 'string' ? [{ role: 'system', content: 'Reply with only the requested JSON.' }, { role: 'user', content: input }] : input, o)).text);
+free.json = async (input, o) => grab((await free(typeof input === 'string' ? [{ role: 'system', content: 'Reply with only the requested JSON.' }, { role: 'user', content: input }] : input, o)).text, o?.cutOk);
 free.free = true;
 
 // ================= الرسم بالإنترنت =================
@@ -50,7 +52,7 @@ async function space(k, data, { signal, on, wait = 100 } = {}) {
       const d = m.output.data, one = d[0]; if (one?.status === 'blocked') throw err('blocked'); const s = typeof one?.image === 'string' ? one.image : '', js = JSON.stringify(d); let u = s ? (s.startsWith('data:') ? s : 'data:image/png;base64,' + s) : js.match(/"url":"([^"]+)"/)?.[1]; if (!u) { const p = js.match(/"path":"([^"]+)"/)?.[1]; if (p) u = `${base}${pre}/file=${p}`; } if (!u) throw err('upstream', 'no image'); return await (await fetch(u, { signal: ac.signal })).blob(); } }
   } catch (e) { throw signal?.aborted ? err('cancelled') : e.code && typeof e.code === 'string' ? e : err(ac.signal.aborted ? 'busy' : 'offline', e.message); } finally { clearTimeout(t); signal?.removeEventListener('abort', stop); }
 }
-const Q = 'masterpiece, best quality, score_7, safe, ', NEG = 'lowres, worst quality, bad anatomy, bad hands, extra digits, text, watermark, signature, nsfw, nude';
+const Q = 'masterpiece, best quality, score_7, safe, ', NEG = 'lowres, worst quality, bad anatomy, bad hands, extra digits, text, watermark, signature, nsfw, nude, revealing clothes, cleavage, underwear, short skirt, bare thighs';
 export const NETLOOK = {
   anime: ['أنمي حديث', 'modern anime key visual, clean lineart, cel shading, vivid light, detailed background', 'an'], movie: ['أنمي سينمائي', 'cinematic anime movie still, volumetric light, film grain, depth of field, epic atmosphere, luminous sky', 'an'], film: ['فيلم مرسوم', 'hand painted anime film, gouache background, warm nostalgic light, delicate lines', 'an'],
   d3: ['3D سينمائي', 'stylized 3d animated movie still, detailed 3d render, soft global illumination, subsurface skin, cinematic camera', 'az'], real: ['واقعي سينمائي', 'photorealistic live action film still, 35mm lens, shallow depth of field, realistic skin and materials, natural light', 'za'],

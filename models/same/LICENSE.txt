@@ -1,0 +1,2 @@
+ccip-caformer-24-randaug-pruned, by deepghs (https://huggingface.co/deepghs/ccip_onnx), license: OpenRAIL.
+Weights packed to 4 bit for the browser. Used here only to tell whether two drawings show the same drawn character.

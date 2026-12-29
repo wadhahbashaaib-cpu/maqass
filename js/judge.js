@@ -1,0 +1,25 @@
+// الحَكَم: يختار أحسن رسمة بالقياس بدل كلود. يشوف: عدد الوجوه، العيون، الوضوح، وهل هو نفس البطل في كل الرسمات
+let wk, n = 0, wasm; const wait = new Map();
+export const SAME = .178; // فوقها يعني شخصية ثانية. الحد من قياس النموذج نفسه
+export const far = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return (1 - s) / 2; };
+export async function look(blob, face = true) {
+  wasm ||= await (await fetch(new URL('../vendor/ort-wasm-simd-threaded.wasm', import.meta.url))).arrayBuffer(); if (!wk) { wk = new Worker(new URL('./judge-worker.js', import.meta.url), { type: 'module' }); wk.onmessage = ({ data: d }) => { const w = wait.get(d.id); if (!w) return; wait.delete(d.id); d.error ? w.no(new Error(d.error)) : w.ok(Object.assign(d.faces, { seam: d.seam })); }; wk.onerror = e => { wk = null; for (const w of wait.values()) w.no(new Error(e.message || 'توقفت عين مقص')); wait.clear(); }; }
+  const im = await createImageBitmap(blob); return new Promise((ok, no) => { const id = ++n; wait.set(id, { ok, no }); wk.postMessage({ id, im, wasm, face, base: new URL('../models/', import.meta.url).href }, [im]); });
+}
+export const rest = () => { if (!wait.size) { wk?.terminate(); wk = null; } }; // نفرّغ الذاكرة قبل التحريك
+const HAIR = { silver: [205, 208, 218], white: [215, 216, 222], platinum: [215, 212, 205], grey: [130, 132, 140], gray: [130, 132, 140], ash: [130, 126, 124], blond: [222, 186, 110], blonde: [222, 186, 110], golden: [222, 186, 110], yellow: [228, 196, 90], red: [170, 60, 45], crimson: [160, 40, 45], ginger: [190, 95, 50], orange: [215, 115, 50], auburn: [130, 60, 45], blue: [60, 95, 175], teal: [50, 140, 150], green: [80, 140, 90], purple: [120, 80, 160], violet: [120, 80, 160], pink: [225, 140, 170], brown: [105, 66, 48], chestnut: [115, 68, 46], black: [32, 30, 40], dark: [48, 40, 44] };
+const hairOf = look => { for (const p of String(look).toLowerCase().split(/[,.;]| with (?!.*hair)/)) if (/\bhair\b/.test(p)) { const w = p.match(/[a-z]+/g).filter(x => HAIR[x]); return HAIR[w.find(x => x !== 'dark') || w[0]]; } }, lum = c => c[0] * .3 + c[1] * .59 + c[2] * .11;
+const miss = (c, want) => { if (!want) return .4; const a = lum(c), b = lum(want), ch = k => (c[k] - a) - (want[k] - b); return Math.min(1, Math.abs(a - b) / 190 + Math.hypot(ch(0), ch(1), ch(2)) / 170); };
+export function who(faces, cast) { // أي وجه لأي شخصية؟ من لون الشعر والهوية، ثم من الترتيب يمين ويسار
+  const F = faces.map((f, i) => ({ ...f, i })).slice(0, Math.max(cast.length, 1)).sort((a, b) => a.x - b.x); if (cast.length < 2 || F.length < 2) return cast.map((_, k) => F[k]?.i ?? -1); const cost = (f, c) => miss(f.hair, hairOf(c.look)) + (c.ref && f.id ? far(f.id, c.ref) * 4 : 0), keep = cost(F[0], cast[0]) + cost(F[1], cast[1]), flip = cost(F[0], cast[1]) + cost(F[1], cast[0]); return flip < keep - .12 ? [F[1].i, F[0].i] : [F[0].i, F[1].i];
+}
+export function mark(faces, want, cam, seam = 0) { // درجة من 1، ومعها السبب
+  if (!want) return faces.length ? { s: .55, why: 'ناس في منظر فاضي' } : { s: .9, why: '' }; const big = faces.filter(f => f.p > .5); if (!faces.length) return { s: cam === 'wide' || cam === 'low' ? .42 : .15, why: 'الوجه ما يبان' }; let s = 1, why = ''; const d = Math.abs(big.length - want); if (d) { s -= Math.min(.5, .3 * d); why = big.length > want ? 'ناس زايدين' : 'ناس ناقصين'; }
+  if (want > 1 && seam > .86) { s -= .55; why ||= 'الرسمة مقسومة نصين'; } const f = faces[0]; if (cam !== 'wide' && f.eyes < 1) { s -= .15; why ||= 'العيون مو واضحة'; } if (f.y - f.h * .55 < -.02) { s -= .1; why ||= 'الراس مقصوص'; } s -= (1 - Math.min(1, f.p / .85)) * .2; s += Math.min(.08, f.crisp / 400); return { s: Math.max(0, Math.min(1, s)), why };
+}
+export function pick(pics, cast) { // pics: [{who:[ids],cam,cands:[{faces}]}] ← رقم الأحسن لكل رسمة، ومين نعيدها
+  let all, ref = {};
+  for (let turn = 0; turn < 2; turn++) { const was = ref; all = pics.map(p => p.cands.map(c => { const m = mark(c.faces, p.who.length, p.cam, c.seam), w = who(c.faces, p.who.map(id => ({ ...cast.find(q => q.id === id), ref: was[id] }))); return { ...m, face: Object.fromEntries(p.who.map((id, k) => [id, c.faces[w[k]]])) }; })); ref = {}; for (const c of cast) { // وجه الشخصية المرجعي: أقرب وجه واضح لباقي وجوهها، فالغريب ما يصير هو المرجع
+    const l = all.flatMap(p => p.map(x => x.face[c.id]).filter(f => f?.id && f.h > .07)), use = l.length ? l : all.flatMap(p => p.map(x => x.face[c.id]).filter(f => f?.id)); let best = 9; for (const a of use) { const d = use.map(b => far(a.id, b.id)).sort((x, y) => x - y), m = d[d.length >> 1] - Math.min(.03, a.h * .05); if (m < best) { best = m; ref[c.id] = a.id; } } } }
+  return { ref, picks: all.map((p, i) => { p.forEach(x => { const d = pics[i].who.map(id => x.face[id]?.id && ref[id] ? far(x.face[id].id, ref[id]) : null).filter(v => v != null); x.far = d.length ? Math.max(...d) : null; x.t = x.s - (x.far == null ? 0 : Math.max(0, x.far - .08) * 3); x.bad = x.s < .5 || x.far != null && x.far > SAME; if (x.far > SAME) x.why ||= 'الوجه مختلف'; }); let b = 0; p.forEach((x, k) => { if (x.t > (p[b]?.t ?? -9)) b = k; }); return { i: b, ...p[b], all: p }; }) };
+}
