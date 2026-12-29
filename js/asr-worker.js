@@ -1,5 +1,7 @@
 // تفريغ الكلام داخل المتصفح: Whisper (ONNX) + توقيت لكل كلمة عبر انتباه الترميز المتقاطع
-import * as ort from '../vendor/ort.wasm.bundle.min.mjs';
+import * as cpu from '../vendor/ort.wasm.bundle.min.mjs';
+let ort = cpu, gpu = false;
+async function card(soft) { try { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }); return !!a && (soft || !/swiftshader|llvmpipe|basic render/i.test(`${a.info?.architecture} ${a.info?.description}`) && !a.info?.isFallbackAdapter) && a.limits.maxStorageBufferBindingSize >= 128e6; } catch { return false; } } // كرت شاشة حقيقي؟
 
 const SR = 16000, HOP = 160, NFFT = 400, FRAMES = 3000, NB = 201;
 let enc, dec, tokens, cfg, ready = '';
@@ -9,11 +11,11 @@ const post = (m, t) => self.postMessage(m, t || []);
 const hann = Float32Array.from({ length: NFFT }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / NFFT));
 const COS = new Float32Array(NFFT), SIN = new Float32Array(NFFT);
 for (let i = 0; i < NFFT; i++) { COS[i] = Math.cos(2 * Math.PI * i / NFFT); SIN[i] = Math.sin(2 * Math.PI * i / NFFT); }
-const melBank = (() => {
+const bank = B => {
   const h2m = f => f < 1000 ? f * 3 / 200 : 15 + Math.log(f / 1000) / (Math.log(6.4) / 27);
   const m2h = m => m < 15 ? m * 200 / 3 : 1000 * Math.exp((m - 15) * Math.log(6.4) / 27);
-  const top = h2m(8000), pts = Array.from({ length: 82 }, (_, i) => m2h(top * i / 81));
-  return Array.from({ length: 80 }, (_, m) => {
+  const top = h2m(8000), pts = Array.from({ length: B + 2 }, (_, i) => m2h(top * i / (B + 1)));
+  return Array.from({ length: B }, (_, m) => {
     const [a, b, c] = pts.slice(m, m + 3), out = [];
     for (let k = 0; k < NB; k++) {
       const f = k * 40, w = Math.max(0, Math.min((f - a) / (b - a), (c - f) / (c - b))) * 2 / (c - a);
@@ -21,9 +23,10 @@ const melBank = (() => {
     }
     return out;
   });
-})();
+};
+let MB = 80, melBank = bank(80);
 function logMel(audio, from) {
-  const out = new Float32Array(80 * FRAMES), x = new Float32Array(NFFT), p = new Float32Array(NB);
+  const out = new Float32Array(MB * FRAMES), x = new Float32Array(NFFT), p = new Float32Array(NB);
   const ev = new Float32Array(201), od = new Float32Array(201);
   let max = -10; out.fill(-10);
   const last = Math.min(FRAMES, Math.ceil((audio.length - from) / HOP) + 2);
@@ -36,7 +39,7 @@ function logMel(audio, from) {
       for (let i = 1; i < 200; i++) { re += ev[i] * COS[j]; im += od[i] * SIN[j]; j += k; if (j >= 400) j -= 400; }
       p[k] = re * re + im * im;
     }
-    for (let m = 0; m < 80; m++) {
+    for (let m = 0; m < MB; m++) {
       let e = 0; for (const [k, w] of melBank[m]) e += p[k] * w;
       const v = Math.log10(Math.max(e, 1e-10)); out[m * FRAMES + f] = v; if (v > max) max = v;
     }
@@ -46,7 +49,7 @@ function logMel(audio, from) {
 }
 
 // ---------- tokens ----------
-const SOT = 50258, EOT = 50257, TRANSCRIBE = 50359, NOTS = 50363, TS0 = 50364, NOSPEECH = 50362;
+const SOT = 50258, EOT = 50257; let TRANSCRIBE = 50359, NOTS = 50363, TS0 = 50364, NOSPEECH = 50362; // السمّيع الكبير فيه لغة زيادة، فأرقامه تزيد واحداً
 const LANGS = 'en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu am yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt haw ln ha ba jw su'.split(' ');
 const SUPPRESS = new Set('1,2,7,8,9,10,14,25,26,27,28,29,31,58,59,60,61,62,63,90,91,92,93,359,503,522,542,873,893,902,918,922,931,1350,1853,1982,2460,2627,3246,3253,3268,3536,3846,3961,4183,4667,6585,6647,7273,9061,9383,10428,10929,11938,12033,12331,12562,13793,14157,14635,15265,15618,16553,16604,18362,18956,20075,21675,22520,26130,26161,26435,28279,29464,31650,32302,32470,36865,42863,47425,49870,50254,50258,50358,50359,50360,50361,50362,50363'.split(',').map(Number));
 const bytesOf = id => tokens[id] || new Uint8Array(0);
@@ -57,7 +60,17 @@ function textOf(ids) {
 }
 
 // ---------- decoder ----------
-async function step(ids, st) {
+const HEADS = [[2, 4], [2, 11], [3, 3], [3, 6], [3, 11], [3, 14]], int = ids => new ort.Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]);
+async function bigStep(ids, st, all) { // السمّيع الكبير: أربع طبقات، وذاكرته بأسماء مختلفة
+  const f = { input_ids: int(ids), encoder_hidden_states: st.ck, use_cache_branch: new ort.Tensor('bool', [!!st.m], [1]) }, z = () => new ort.Tensor('float32', new Float32Array(0), [1, 20, 0, 64]);
+  for (let l = 0; l < 4; l++) for (const a of ['decoder', 'encoder']) for (const b of ['key', 'value']) f[`past_key_values.${l}.${a}.${b}`] = st.m ? st.m[`${l}.${a}.${b}`] : z();
+  const want = ['logits', ...(all ? HEADS.map(([l]) => 'cross_attentions.' + l).filter((x, i, y) => y.indexOf(x) === i) : [])]; for (let l = 0; l < 4; l++) { want.push(`present.${l}.decoder.key`, `present.${l}.decoder.value`); if (!st.m) want.push(`present.${l}.encoder.key`, `present.${l}.encoder.value`); }
+  const r = await dec.run(f, want), m = {}; for (let l = 0; l < 4; l++) for (const a of ['decoder', 'encoder']) for (const b of ['key', 'value']) { const k = `${l}.${a}.${b}`; m[k] = r['present.' + k] || st.m[k]; } st.m = m;
+  if (all) { const W = r['cross_attentions.2'].dims[3], n = ids.length, A = new Float32Array(n * W); for (const [l, h] of HEADS) { const d = r['cross_attentions.' + l].data, o = h * n * W; for (let i = 0; i < A.length; i++) A[i] += d[o + i] / HEADS.length; } r.align = { data: A, dims: [1, n, W] }; }
+  return r;
+}
+async function step(ids, st, all) {
+  if (cfg.big) return bigStep(ids, st, all);
   const { L, D } = cfg;
   const r = await dec.run({
     tokens: new ort.Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]),
@@ -69,13 +82,14 @@ async function step(ids, st) {
   return r;
 }
 const fresh = (ck, cv) => {
+  if (cfg.big) return { ck };
   const { L, D } = cfg, z = () => new ort.Tensor('float32', new Float32Array(L * 448 * D), [L, 1, 448, D]);
   return { k: z(), v: z(), ck, cv, off: 0 };
 };
 function pick(lg, seq, limit) {
   // قواعد التوقيت المعتمدة في Whisper
   for (const s of SUPPRESS) lg[s] = -Infinity;
-  for (let i = 50259; i < 50358; i++) lg[i] = -Infinity;
+  for (let i = 50259; i < TS0; i++) lg[i] = -Infinity;
   const n = seq.length, l1 = n > 0 && seq[n - 1] >= TS0, l2 = n < 2 || seq[n - 2] >= TS0;
   if (!n) { lg[EOT] = -Infinity; lg[220] = -Infinity; for (let i = 0; i < TS0; i++) lg[i] = -Infinity; for (let i = TS0 + 51; i < lg.length; i++) lg[i] = -Infinity; }
   if (l1) { if (l2) for (let i = TS0; i < lg.length; i++) lg[i] = -Infinity; else for (let i = 0; i < EOT; i++) lg[i] = -Infinity; }
@@ -100,7 +114,7 @@ async function detect(st) {
 async function align(text, ck, cv, lang, frames) {
   // تمرير واحد للنص النظيف ثم محاذاة زمنية ديناميكية (DTW)
   const st = fresh(ck, cv), pre = [SOT, lang, TRANSCRIBE, NOTS];
-  const r = await step([...pre, ...text, EOT], st), A = r.align.data, W = r.align.dims[2];
+  const r = await step([...pre, ...text, EOT], st, true), A = r.align.data, W = r.align.dims[2];
   const n = text.length + 1, T = Math.max(4, Math.min(W, frames)), M = new Float32Array(n * T);
   for (let f = 0; f < T; f++) {
     let mu = 0, sd = 0;
@@ -141,8 +155,8 @@ async function transcribe({ audio, lang, id }) {
     post({ id, type: 'progress', p: seek / total });
     if (!loud(seek, seek + winLen)) { seek += winLen; continue; }
     const mel = logMel(audio, seek);
-    const e = await enc.run({ mel: new ort.Tensor('float32', mel, [1, 80, FRAMES]) });
-    const ck = e.n_layer_cross_k, cv = e.n_layer_cross_v;
+    const e = await enc.run({ [cfg.big ? 'input_features' : 'mel']: new ort.Tensor('float32', mel, [1, MB, FRAMES]) });
+    const ck = cfg.big ? e.last_hidden_state : e.n_layer_cross_k, cv = e.n_layer_cross_v;
     if (!L) L = await detect(fresh(ck, cv));
     const st = fresh(ck, cv), seq = [], lim = Math.ceil(winLen / SR * 50);
     let r = await step([SOT, L, TRANSCRIBE], st), V = r.logits.dims[2], lg = r.logits.data.slice(2 * V), lp = 0;
@@ -154,7 +168,7 @@ async function transcribe({ audio, lang, id }) {
       if (i % 12 === 0) post({ id, type: 'progress', p: (seek + winLen * Math.min(.95, .25 + i / 150)) / total });
       r = await step([t], st); lg = r.logits.data;
     }
-    const avg = lp / (seq.length + 1);
+    const avg = lp / (seq.length + 1); if (gpu && !words.length && (!Number.isFinite(avg) || avg < -1.3 && noSpeech < .5)) throw new Error('gpu-doubt'); // نتيجة مشكوك فيها من كرت الشاشة
     // نهاية المقاطع المكتملة تحدد نقطة المتابعة
     let adv = winLen, keep = seq.length; const n = seq.length;
     if (winLen === 30 * SR) {
@@ -179,18 +193,22 @@ self.onmessage = ({ data }) => {
   queue = queue.then(async () => {
     try {
       if (data.type === 'load') {
-        if (ready !== data.name) {
+        if (ready !== data.name || data.nogpu) {
           if (enc) { await enc.release(); await dec.release(); enc = dec = null; }
-          ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+          ort = cpu; ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(data.cfg.big ? 8 : 4, navigator.hardwareConcurrency || 1) : 1;
           if (data.wasm) ort.env.wasm.wasmBinary = data.wasm;
-          cfg = data.cfg; tokens = [];
+          cfg = data.cfg; tokens = []; { const o = cfg.big ? 1 : 0; TRANSCRIBE = 50359 + o; NOTS = 50363 + o; TS0 = 50364 + o; NOSPEECH = 50362 + o; const b = cfg.big ? 128 : 80; if (MB !== b) melBank = bank(MB = b); }
           for (const l of data.tokens.split('\n')) { const i = l.lastIndexOf(' '); if (i < 0) continue; const b = l.slice(0, i); if (/^[A-Za-z0-9+/]+=*$/.test(b)) tokens[+l.slice(i + 1)] = Uint8Array.from(atob(b), c => c.charCodeAt(0)); }
-          const o = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
-          enc = await ort.InferenceSession.create(new Uint8Array(data.enc), o); data.enc = null;
+          const o = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }, thr = ort.env.wasm.numThreads; gpu = false;
+          if (cfg.big && !data.nogpu && await card(data.soft)) try { // كرت الشاشة يسمع أسرع بكثير. وإذا رفض نرجع للمعالج
+            const g = await import('../vendor/ort.webgpu.bundle.min.mjs'); g.env.wasm.numThreads = thr; g.env.wasm.wasmBinary = await (await fetch(new URL('../vendor/ort-gpu.wasm', import.meta.url))).arrayBuffer();
+            enc = await g.InferenceSession.create(new Uint8Array(data.enc), { executionProviders: ['webgpu'], graphOptimizationLevel: 'all' }); const y = (await enc.run({ input_features: new g.Tensor('float32', new Float32Array(MB * FRAMES), [1, MB, FRAMES]) })).last_hidden_state.data; if (!y.every(Number.isFinite)) throw new Error('bad output'); ort = g; gpu = true;
+          } catch (e) { console.warn('gpu', e.message); enc = null; }
+          if (!gpu) { ort = cpu; enc = await ort.InferenceSession.create(new Uint8Array(data.enc), o); } data.enc = null;
           dec = await ort.InferenceSession.create(new Uint8Array(data.dec), o); data.dec = null;
           ready = data.name;
         }
-        post({ id: data.id, type: 'done' });
+        post({ id: data.id, type: 'done', gpu });
       } else if (data.type === 'run') await transcribe(data);
     } catch (e) { post({ id: data.id, type: 'error', message: String(e?.message || e) }); }
   });
