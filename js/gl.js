@@ -1,4 +1,5 @@
 // محرّك التركيب على WebGL2: الطبقات، الفلاتر، المؤثرات، والانتقالات (نفسه للمعاينة والتصدير)
+import { Alive } from './alive.js';
 import { clamp, cdur } from './core.js';
 import { at } from './key.js';
 import { graded, lutOf, curveRow } from './grade.js';
@@ -188,6 +189,7 @@ export class Renderer {
       g.bindTexture(g.TEXTURE_2D, e.t);
       try { g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, src.src); e.mip = false; e.src = src.src; e.ok = true; if (this.keepLast) this.tex.set('last:' + c0.asset, e); } catch { }
     } else if (e) g.bindTexture(g.TEXTURE_2D, e.t); else { if (!this.nil) { this.nil = this.mk(); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 1, 1, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); } g.bindTexture(g.TEXTURE_2D, this.nil); }
+    if (c0.live && e?.ok && src?.still) try { this.al ||= new Alive(g); const q = this.al.draw(c0, src.w, src.h, t - c0.start, Math.min(1920, Math.max(W, Hh) * 1.25)); if (q) e = { t: q, ok: true, mip: false }; g.bindFramebuffer(g.FRAMEBUFFER, to); g.viewport(0, 0, W, Hh); g.useProgram(p); g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, e.t); } catch (x) { if (!this.alBad) { this.alBad = 1; console.error(x); } }
     const w = src?.w || 16, h = src?.h || 9, c = at(c0, t), { s, x, y, r, o, ax, ay, lt } = place(c, t, w, h, base, W, Hh);
     g.uniform2f(u.TL, ax, ay); const full = !ax && !ay && !r && !c.chroma && !c.mask && c.fx === 'none' && w * s / 2 - Math.abs(x * W) >= W / 2 - .5 && h * s / 2 - Math.abs(y * Hh) >= Hh / 2 - .5;
     if (e && !e.mip && (base && c.fit === 'blur' && !full || ['blur', 'glow', 'pixel'].includes(c.fx) || s < .6)) { g.generateMipmap(g.TEXTURE_2D); e.mip = true; } g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, e?.mip && !e.ext ? g.LINEAR_MIPMAP_LINEAR : g.LINEAR); if (s < .6 && e?.mip && !e.ext) this.lod = Math.log2(1 / s) * .8; else this.lod = 0;
