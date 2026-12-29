@@ -1,6 +1,6 @@
 // رسم الفيديو كامل: يرسم كل فريم بمحرك draw-worker.js، ويثبّت الرسمة مع الحركة، ويحفظ التقدم أول بأول
 import * as MB from '../vendor/mediabunny.min.mjs';
-const VER = 3, SEG = 60, cl = (v, a, b) => v < a ? a : v > b ? b : v, ss = (a, b, x) => { x = cl((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const VER = 4, SEG = 60, cl = (v, a, b) => v < a ? a : v > b ? b : v, ss = (a, b, x) => { x = cl((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 // ---------- حفظ التقدم ----------
 let dbp; const db = () => dbp ||= new Promise((ok, no) => { const r = indexedDB.open('maqass-draw', 1); r.onupgradeneeded = () => r.result.createObjectStore('j'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }), store = (m, f) => db().then(d => new Promise((ok, no) => { const t = d.transaction('j', m), r = f(t.objectStore('j')); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); }));
 const wipe = key => store('readwrite', s => { s.delete(IDBKeyRange.bound(key, key + '\uffff')); });
@@ -43,7 +43,7 @@ export class Steady { // يقرر لكل نقطة: ثابتة، متحركة، �
     return { cut, map, on, still, v: { lo: this.lo, hi: this.hi } }; }
 }
 function blend(nw, old, map, w, h, lw, lh) { // الثابت يبقى نفسه حرفياً، والمتحرك يمشي مع الحركة ثم يندمج
-  const o = old.slice(), sx = lw / w, sy = lh / h; for (let y = 0; y < h; y++) { const Y = cl((y + .5) * sy - .5, 0, lh - 1.001), b = Y | 0, g = Y - b; for (let x = 0; x < w; x++) { const X = cl((x + .5) * sx - .5, 0, lw - 1.001), a = X | 0, f = X - a, i = (b * lw + a) * 4, j = i + lw * 4, q = k => (map[i + k] * (1 - f) + map[i + 4 + k] * f) * (1 - g) + (map[j + k] * (1 - f) + map[j + 4 + k] * f) * g, c = q(0); if (c <= 0) continue; const p = (y * w + x) * 4, k = q(1); if (c >= .999 && k >= .999) { o[p] = nw[p]; o[p + 1] = nw[p + 1]; o[p + 2] = nw[p + 2]; continue; }
+  const o = old.slice(), sx = lw / w, sy = lh / h; for (let y = 0; y < h; y++) { const Y = cl((y + .5) * sy - .5, 0, lh - 1.001), b = Y | 0, g = Y - b; for (let x = 0; x < w; x++) { const X = cl((x + .5) * sx - .5, 0, lw - 1.001), a = X | 0, f = X - a, i = (b * lw + a) * 4, j = i + lw * 4, q = k => (map[i + k] * (1 - f) + map[i + 4 + k] * f) * (1 - g) + (map[j + k] * (1 - f) + map[j + 4 + k] * f) * g, c = q(0); if (c <= 0) continue; const p = (y * w + x) * 4, k = q(1); if (c >= .999 && k >= .999) { o[p] = nw[p]; o[p + 1] = nw[p + 1]; o[p + 2] = nw[p + 2]; o[p + 3] = 255; continue; }
     const ux = cl(x + q(2) / sx, 0, w - 1), uy = cl(y + q(3) / sy, 0, h - 1), U = Math.floor(ux), V = Math.floor(uy), t = ux - U, s = uy - V, wx = [-.5 * t ** 3 + t * t - .5 * t, 1.5 * t ** 3 - 2.5 * t * t + 1, -1.5 * t ** 3 + 2 * t * t + .5 * t, .5 * t ** 3 - .5 * t * t], wy = [-.5 * s ** 3 + s * s - .5 * s, 1.5 * s ** 3 - 2.5 * s * s + 1, -1.5 * s ** 3 + 2 * s * s + .5 * s, .5 * s ** 3 - .5 * s * s]; let R = 0, G = 0, B = 0; for (let m = 0; m < 4; m++) { const e = cl(V + m - 1, 0, h - 1) * w; for (let n = 0; n < 4; n++) { const z = (e + cl(U + n - 1, 0, w - 1)) * 4, W = wx[n] * wy[m]; R += old[z] * W; G += old[z + 1] * W; B += old[z + 2] * W; } }
     const F = (d, e) => { const m = cl(d, 0, 255); return old[p + e] + (m + (nw[p + e] - m) * k - old[p + e]) * c; }; o[p] = F(R, 0); o[p + 1] = F(G, 1); o[p + 2] = F(B, 2); o[p + 3] = 255; } } return o;
 }
