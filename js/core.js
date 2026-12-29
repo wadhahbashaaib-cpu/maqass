@@ -1,5 +1,7 @@
 // حالة المشروع، التراجع، والحفظ التلقائي في المتصفح
 export const uid = () => Math.random().toString(36).slice(2, 10);
+// اللابتوب يأخذ الجودة الكاملة، والجوال نسخة أخف
+export const PRO = !matchMedia('(pointer:coarse)').matches && (navigator.hardwareConcurrency || 4) >= 4;
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const fmt = t => { t = Math.max(0, t); const m = Math.floor(t / 60), s = t % 60; return `${String(m).padStart(2, '0')}:${s.toFixed(1).padStart(4, '0')}`; };

@@ -1,6 +1,6 @@
 // استيراد الملفات، فك الصوت، الصور المصغّرة، ومشغّل المعاينة
 import * as MB from 'mediabunny';
-import { S, uid, clamp, cdur, saveAsset, emit } from './core.js';
+import { PRO, S, uid, clamp, cdur, saveAsset, emit } from './core.js';
 
 export const AC = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, w | 0), height: Math.max(1, h | 0) });
@@ -124,7 +124,7 @@ export function syncVideos(t, playing) {
 }
 export function previewSource(c) {
   const a = S.assets.get(c.asset); if (!a) return null; if (a.kind === 'image') return { src: a.img, w: a.w, h: a.h, still: true };
-  if (a.kind === 'scene') return sceneSource(c.id, a, clamp(c.in + (S.t - c.start) * c.speed, c.in, c.out - .001), S.playing ? 540 : 720);
+  if (a.kind === 'scene') return sceneSource(c.id, a, clamp(c.in + (S.t - c.start) * c.speed, c.in, c.out - .001), S.playing ? (PRO ? 720 : 480) : PRO ? 1080 : 720);
   const e = pool.find(p => p.clip === c.id); if (!e || e.v.readyState < 2 || e.v.seeking && !S.playing) return { w: a.w, h: a.h };
   return { src: e.v, w: a.w, h: a.h };
 }

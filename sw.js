@@ -1,5 +1,5 @@
 // الشبكة أولاً، والنسخة المحفوظة عند انقطاعها. النماذج يحفظها البرنامج بنفسه
-const C = 'maqass-4';
+const C = 'maqass-5';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

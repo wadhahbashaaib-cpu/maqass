@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMMetaLoaderPlugin, VRMUtils } from '../vendor/three/three-vrm.min.js';
-import { S, clamp, lerp } from './core.js';
+import { S, PRO, clamp, lerp } from './core.js';
 import { getSet, SETS } from './sets3d.js';
 export { SETS };
 
-const FILES = { aoi: 'cast/aoi.vrm', sakura: 'cast/sakura.vrm' }, TAU = Math.PI * 2, rnd = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }, io = x => x * x * (3 - 2 * x), eo = x => 1 - (1 - x) ** 3;
+const FILES = { ryo: 'cast/ryo.vrm', ken: 'cast/ken.vrm', aoi: 'cast/aoi.vrm', sakura: 'cast/sakura.vrm' }, TAU = Math.PI * 2, rnd = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }, io = x => x * x * (3 - 2 * x), eo = x => 1 - (1 - x) ** 3;
 // ذراع: [إنزال، للأمام، ثني المرفق، تأرجح، رفع الساعد] ساق: [للأمام، للخارج، ثني الركبة]
 const Z = { sp: [0, 0, 0], hd: [0, 0, 0], L: [1.27, 0, .18, 0, 0], R: [1.27, 0, .18, 0, 0], lL: [0, .05, .03], lR: [0, .05, .03], air: 0, x: 0, pitch: 0, fl: .3, fr: .3, yaw: 0 };
 const A = {
@@ -45,7 +45,8 @@ async function rig(model, id) { // نسخة مستقلة لكل شخصية لأ�
     const L = new GLTFLoader(); L.register(q => new VRMLoaderPlugin(q, { metaPlugin: new VRMMetaLoaderPlugin(q, { acceptLicenseUrls: ['https://vrm.dev/licenses/1.0/', 'https://creativecommons.org/publicdomain/zero/1.0/'] }) })); const v = (await L.parseAsync(buf, '')).userData.vrm; if (!v?.humanoid) throw new Error('الملف ليس شخصية VRM'); VRMUtils.rotateVRM0(v);
     const root = new THREE.Group(), piv = new THREE.Group(); root.add(piv); piv.add(v.scene); root.visible = false; scene.add(root); const mats = new Set(); v.scene.traverse(o => { o.frustumCulled = false; if (o.isMesh) o.castShadow = true; if (o.isMesh) [].concat(o.material).forEach(m => mats.add(m)); });
     v.humanoid.resetNormalizedPose(); v.update(0); v.scene.updateMatrixWorld(true); const y = n => v.humanoid.getRawBoneNode(n)?.getWorldPosition(new THREE.Vector3()).y ?? 0, h = y('head') + .24;
-    const o = { v, root, piv, h, foot: Math.min(y('leftFoot'), y('rightFoot')), hips: y('hips'), mats: [...mats].map(m => ({ m, c: m.color?.clone(), s: m.shadeColorFactor?.clone(), map: m.map, sm: m.shadeMultiplyTexture, name: m.name })), f: null }; rigs.set(k, o); return o;
+    for (const m of mats) if (m.isMToonMaterial) { m.shadingToonyFactor = .955; m.normalScale?.setScalar(.22); m.matcapFactor?.multiplyScalar(.35); if (m.outlineWidthFactor) m.outlineWidthFactor *= 1.3; } // تظليل خلوي نظيف وخطوط أوضح
+    const o = { dir: v.meta?.metaVersion === '0' ? -1 : 1, v, root, piv, h, foot: Math.min(y('leftFoot'), y('rightFoot')), hips: y('hips'), mats: [...mats].map(m => ({ m, c: m.color?.clone(), s: m.shadeColorFactor?.clone(), map: m.map, sm: m.shadeMultiplyTexture, name: m.name })), f: null }; rigs.set(k, o); return o;
   })(); loading.set(k, p); p.finally(() => loading.delete(k)).catch(() => {}); return p;
 }
 export const loadCast = async s => { for (const l of s.layers) if (l.type === 'char' && l.look.model) await rig(l.look.model, l.id); };
@@ -61,7 +62,7 @@ function dress(o, L, hide, tone) {
 }
 const FING = ['Index', 'Middle', 'Ring', 'Little'], e_ = new THREE.Euler();
 function apply(o, p, a, t) {
-  const H = o.v.humanoid, set = (n, x, y, z) => { const b = H.getNormalizedBoneNode(n); if (b) b.quaternion.setFromEuler(e_.set(x, y, z, 'XYZ')); };
+  const H = o.v.humanoid, set = (n, x, y, z) => { const b = H.getNormalizedBoneNode(n); if (b) b.quaternion.setFromEuler(e_.set(x * o.dir, y, z * o.dir, 'XYZ')); };
   const [sx, sy, sz] = p.sp; set('spine', sx * .4, sy * .35, sz * .4); set('chest', sx * .35, sy * .35, sz * .3); set('upperChest', sx * .25, sy * .3, sz * .3); set('neck', p.hd[0] * .4, p.hd[1] * .4, p.hd[2] * .4); set('head', p.hd[0] * .6, p.hd[1] * .6, p.hd[2] * .6);
   for (const [s, q, l, d, f] of [['left', p.L, p.lL, 1, p.fl], ['right', p.R, p.lR, -1, p.fr]]) {
     set(s + 'UpperArm', -q[3], -q[1] * d, -q[0] * d); set(s + 'LowerArm', 0, -q[2] * d, q[4] * d); set(s + 'Hand', 0, 0, 0); set(s + 'UpperLeg', -l[0], 0, l[1] * d); set(s + 'LowerLeg', l[2], 0, 0); set(s + 'Foot', clamp(l[0] - l[2], -.5, .7) * .9, 0, -l[1] * d);
@@ -75,7 +76,20 @@ function lens(v) { init(); if (R.domElement.width !== v.W || R.domElement.height
 export function drawSet(place, time, t, v, off, cast) { // المكان مع ظلال الشخصيات عليه
   lens(v); const s = getSet(place, time); if (!s.g.parent) scene.add(s.g); s.tick(t); s.g.rotation.y = v.orbit; const [x, y] = off, c = Math.cos(v.orbit), n = Math.sin(v.orbit); s.g.position.set(x * c, y, -x * n); s.g.visible = true; scene.fog = s.fog; key.visible = amb.visible = false; const mats = [];
   for (const r of rigs.values()) { r.root.visible = cast.includes(r); if (r.root.visible) for (const { m } of r.mats) { mats.push([m, m.colorWrite, m.depthWrite]); m.colorWrite = m.depthWrite = false; } }
-  s.g.updateMatrixWorld(true); R.shadowMap.needsUpdate = true; R.render(scene, cam); for (const [m, a, b] of mats) { m.colorWrite = a; m.depthWrite = b; } s.g.visible = false; scene.fog = null; key.visible = amb.visible = true; return R.domElement;
+  s.g.updateMatrixWorld(true); R.shadowMap.needsUpdate = true; ink(v); for (const [m, a, b] of mats) { m.colorWrite = a; m.depthWrite = b; } s.g.visible = false; scene.fog = null; key.visible = amb.visible = true; return R.domElement;
+}
+// خطوط حبر على حواف المباني والأثاث من خريطة العمق، مثل خلفيات الأنمي. الأوراق والعشب بلا خطوط
+let pp; function ink(v) {
+  if (!pp) { const u = { c: { value: null }, d: { value: null }, r: { value: new THREE.Vector2() }, n: { value: 1 }, f: { value: 900 }, w: { value: 1 } }, q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: u, vertexShader: 'varying vec2 k;void main(){k=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `varying vec2 k;uniform sampler2D c,d;uniform vec2 r;uniform float n,f,w;
+    float D(vec2 o){return texture2D(d,k+o*w/r).r;}
+    void main(){vec4 q=texture2D(c,k);float m=D(vec2(0)),z=n*f/(f-(f-n)*m),i=1./z,g=f/(f-n);
+    float a=abs(D(vec2(1,0))+D(vec2(-1,0))-2.*m),b=abs(D(vec2(0,1))+D(vec2(0,-1))-2.*m);float e=max(a,b)/(n*g)/i;
+    float l=smoothstep(.0022,.012,e)*step(.8,q.a)*(1.-smoothstep(26.,120.,z)*.8);vec3 h=q.rgb;float y=dot(h,vec3(.2126,.7152,.0722));h=mix(vec3(y),h,1.1);
+    h=mix(h,h*h*.35+vec3(.012,.008,.02),l*.82);gl_FragColor=vec4(h,1.);
+    #include <colorspace_fragment>
+    }` })); q.frustumCulled = false; pp = { u, s: new THREE.Scene().add(q), rt: null }; }
+  if (!pp.rt || pp.rt.width !== v.W || pp.rt.height !== v.H) { pp.rt?.depthTexture.dispose(); pp.rt?.dispose(); const dt = new THREE.DepthTexture(v.W, v.H, THREE.FloatType); pp.rt = new THREE.WebGLRenderTarget(v.W, v.H, { type: THREE.HalfFloatType, samples: PRO ? 4 : 2, depthTexture: dt }); }
+  const nr = cam.near; cam.near = .7; cam.updateProjectionMatrix(); R.setRenderTarget(pp.rt); R.clear(); R.render(scene, cam); R.setRenderTarget(null); cam.near = nr; cam.updateProjectionMatrix(); const u = pp.u; u.c.value = pp.rt.texture; u.d.value = pp.rt.depthTexture; u.r.value.set(v.W, v.H); u.n.value = .7; u.f.value = cam.far; u.w.value = Math.max(.75, Math.min(v.W, v.H) / 900); R.render(pp.s, cam);
 }
 export const loadSets = () => init();
 export function drawCast(c, t, v, X, Y, m, tone, fps, only) {
