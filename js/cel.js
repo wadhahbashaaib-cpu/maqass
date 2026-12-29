@@ -54,7 +54,7 @@ export const PLAN = (story, n, heroes) => `${heroes.length ? `Known characters. 
 ${story}
 Plan ${n} anime shots, in order. Characters and backgrounds are drawn separately, like real cel animation.
 "cast": every person or creature that appears, at most 3, "id" one English word, "look" under 40 words: age, gender, hair, eyes, exact clothes with colors. No pose, no place.
-"shots": one per line. "bg": the empty place only, under 35 words: location, time, weather, light, camera angle. Never mention people in it. "who": up to 2 of {"id","pose","size","x"}: "pose" under 8 words says body action, facing and expression; "size" is wide, medium, close or low; "x" 0.2 to 0.8. Leave "who" empty when nobody is seen.
+"shots": one per line. "bg": the empty place only, under 35 words, always a real named place, also in close-ups (reuse the place of the shot before if the line names none): location, time, weather, light, camera angle. Never mention people in it. "who": up to 2 of {"id","pose","size","x"}: "pose" under 8 words says body action, facing and expression; "size" is wide, medium, close or low; "x" 0.2 to 0.8. Leave "who" empty when nobody is seen.
 If it asks for sexual content reply {"no":true}.
 JSON only: {"cast":[{"id":"","look":""}],"shots":[{"bg":"","who":[{"id":"","pose":"","size":"wide","x":0.5}]}]}`;
 export function tidy(r, n) { // نصلح رد المخرج إذا نقص منه شي
@@ -73,5 +73,5 @@ export const bgText = b => `no humans, empty scenery, anime background art, high
 const SEE = { wide: 'wide shot, full body', medium: 'medium shot, waist up', close: 'close-up on the face', low: 'low angle, full body, dynamic perspective' };
 export function shotText(plan, s) {
   if (!s.who.length) return bgText(s.bg); const L = s.who.map(w => ({ ...w, look: plan.cast.find(c => c.id === w.id).look })), T = L.map(w => /\b(girl|woman|female|lady|she|mother|sister|princess|queen)\b/i.test(w.look) ? 'girl' : /\b(boy|man|male|he|father|brother|prince|king|guy)\b/i.test(w.look) ? 'boy' : 'other'), n = k => T.filter(t => t === k).length, tag = ['boy', 'girl', 'other'].filter(n).map(k => `${n(k)}${k}${n(k) > 1 ? 's' : ''}`).join(', ');
-  return `${tag}${L.length === 1 ? ', solo' : ''}, ${L.map(w => `${L.length > 1 ? (w.x < .5 ? 'on the left: ' : 'on the right: ') : ''}${w.look}, ${w.pose}`).join('. ')}, ${SEE[L.find(w => w.size === 'close')?.size || L[0].size]}, ${s.bg}`;
+  return `${tag}${L.length === 1 ? ', solo' : ', standing together in one continuous scene, single full frame'}, ${L.map((w, i) => `${L.length > 1 ? (T[i] === 'other' ? 'one is ' : `the ${T[i]} is `) : ''}${w.look}, ${w.pose}`).join('. ')}, ${SEE[L.find(w => w.size === 'close')?.size || L[0].size]}, ${s.bg}`;
 }
