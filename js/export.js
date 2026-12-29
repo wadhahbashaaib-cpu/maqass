@@ -23,6 +23,13 @@ async function frames(c, fps, n0, n1, maxSide) {
   let n = n0; return { next: async () => { await seek(v, time(n++)); return { src: v, w: a.w, h: a.h }; }, close() { v.removeAttribute('src'); v.load(); } };
 }
 
+// الحلقات الطويلة تنكتب على القرص أول بأول، بدل ما تمتلئ الذاكرة
+async function diskFile(bytes) {
+  if (bytes < 12e7) return null; try {
+    const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('maqass-export', { create: true }); for await (const n of d.keys()) await d.removeEntry(n).catch(() => {});
+    const { quota = 0, usage = 0 } = await navigator.storage.estimate(); if (quota - usage < bytes * 1.15) return null; const f = await d.getFileHandle(`v${Date.now()}.mp4`, { create: true }); return f.createWritable ? { f, w: await f.createWritable(), d } : null;
+  } catch { return null; }
+}
 export async function exportVideo({ short, fps, quality }, prog, signal) {
   layout(); const [W, H] = size(S.p.ratio, short), total = Math.max(1, Math.round(S.dur * fps)), br = bitrate(W, H, fps, quality);
   prog('تجهيز الصوت والخطوط…', 0); await loadFonts(S.p); let D3 = null; if (S.p.d3.length) { const m = await import('./three-d.js'); await m.prepare3D(); D3 = new m.Stage3D(); }
@@ -31,7 +38,8 @@ export async function exportVideo({ short, fps, quality }, prog, signal) {
   if (!await MB.canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 48000, bitrate: 192000 })) try { (await import('../vendor/mediabunny-aac-encoder.min.mjs')).registerAacEncoder(); } catch { }
   const acodec = await MB.getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: 48000, bitrate: 192000 }), mix = await mixdown();
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const R = new Renderer(cv), tc = document.createElement('canvas'); tc.width = W; tc.height = H; const tx = tc.getContext('2d');
-  const out = new MB.Output({ format: new MB.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new MB.BufferTarget() }), vs = new MB.CanvasSource(cv, { codec, bitrate: br, keyFrameInterval: 2 });
+  const est = (br + 192e3) / 8 * S.dur, disk = await diskFile(est); if (!disk && est > 1.7e9) throw new Error('الفيديو كبير ومساحة المتصفح ما تكفي. فضّ مساحة أو قلّل الدقة');
+  const out = new MB.Output({ format: new MB.Mp4OutputFormat({ fastStart: disk ? false : 'in-memory' }), target: disk ? new MB.StreamTarget(disk.w, { chunked: true }) : new MB.BufferTarget() }), vs = new MB.CanvasSource(cv, { codec, bitrate: br, keyFrameInterval: 2 });
   out.addVideoTrack(vs, { frameRate: fps }); let as; if (acodec) { as = new MB.AudioBufferSource({ codec: acodec, bitrate: 192000 }); out.addAudioTrack(as); }
   const open = new Map(), all = [...S.p.main, ...S.p.overlays].filter(c => S.assets.has(c.asset)); await out.start(); const t0 = performance.now();
   try {
@@ -46,8 +54,8 @@ export async function exportVideo({ short, fps, quality }, prog, signal) {
       if (n % 5 === 0) { const el = (performance.now() - t0) / 1000, left = n > 20 ? el / n * (total - n) : null; prog('تصدير الفيديو…', n / total, left); await new Promise(r => setTimeout(r)); }
     }
     prog('كتابة الملف…', .995); await out.finalize();
-  } catch (e) { await out.cancel().catch(() => {}); throw e; } finally { for (const f of open.values()) f.close(); D3?.dispose(); R.g.getExtension('WEBGL_lose_context')?.loseContext(); }
-  return { blob: new Blob([out.target.buffer], { type: 'video/mp4' }), ext: 'mp4', W, H, codec, acodec };
+  } catch (e) { await out.cancel().catch(() => {}); if (disk) { await disk.w.abort().catch(() => {}); await disk.d.removeEntry(disk.f.name).catch(() => {}); } if (e.name === 'QuotaExceededError') throw new Error('امتلأت مساحة المتصفح. فضّ مساحة أو قلّل الدقة'); throw e; } finally { for (const f of open.values()) f.close(); D3?.dispose(); R.g.getExtension('WEBGL_lose_context')?.loseContext(); }
+  return { blob: disk ? new Blob([await disk.f.getFile()], { type: 'video/mp4' }) : new Blob([out.target.buffer], { type: 'video/mp4' }), ext: 'mp4', W, H, codec, acodec };
 }
 
 // بديل للمتصفحات القديمة: تسجيل بالزمن الحقيقي
