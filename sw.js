@@ -1,5 +1,5 @@
 // الشبكة أولاً، والنسخة المحفوظة عند انقطاعها. النماذج يحفظها البرنامج بنفسه
-const C = 'maqass-22';
+const C = 'maqass-23';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => /^maqass-\d+$/.test(k) && k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 // عزل المصدر يسمح للذكاء باستخدام كل أنوية الجهاز (متصفحات كروم)
