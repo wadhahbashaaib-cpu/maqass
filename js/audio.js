@@ -5,8 +5,8 @@ import { AC, ENV, audioOf } from './media.js';
 // ---------- تغيير السرعة مع ثبات طبقة الصوت (WSOLA) ----------
 const cache = new Map();
 function stretched(a, c) {
-  const k = [a.id, c.in.toFixed(3), c.out.toFixed(3), c.speed].join('|'); if (cache.has(k)) return cache.get(k);
-  const b = a.buf, sr = b.sampleRate, i0 = Math.floor(c.in * sr), i1 = Math.min(b.length, Math.floor(c.out * sr)), n = Math.max(1, Math.floor((i1 - i0) / c.speed)), out = AC.createBuffer(b.numberOfChannels, n, sr);
+  const B0 = c.clean && a.clean || a.buf, k = [a.id, c.clean && a.clean ? 1 : 0, c.in.toFixed(3), c.out.toFixed(3), c.speed].join('|'); if (cache.has(k)) return cache.get(k);
+  const b = B0, sr = b.sampleRate, i0 = Math.floor(c.in * sr), i1 = Math.min(b.length, Math.floor(c.out * sr)), n = Math.max(1, Math.floor((i1 - i0) / c.speed)), out = AC.createBuffer(b.numberOfChannels, n, sr);
   const F = Math.floor(sr * .04), hs = F >> 1, R = Math.floor(sr * .012), src = [...Array(b.numberOfChannels)].map((_, i) => b.getChannelData(i).subarray(i0, i1)), dst = src.map((_, i) => out.getChannelData(i)), x = src[0], win = Float32Array.from({ length: F }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / F));
   let prev = 0;
   for (let o = 0; o < n; o += hs) {
@@ -17,6 +17,8 @@ function stretched(a, c) {
   if (cache.size > 40) cache.delete(cache.keys().next().value); cache.set(k, out); return out;
 }
 
+export const stretch = (buf, speed) => stretched({ id: uid(), buf }, { in: 0, out: buf.duration, speed });
+
 // ---------- خفض الموسيقى تلقائياً تحت الكلام ----------
 const STEP = .04;
 function speechMap() {
@@ -26,7 +28,8 @@ function speechMap() {
   let v = 0; for (let i = 0; i < n; i++) m[i] = v += (m[i] - v) * .22; return m;
 }
 
-export async function prepareAudio() { await Promise.all([...new Set([...S.p.main, ...S.p.overlays, ...S.p.audios].map(c => c.asset))].map(id => S.assets.get(id)).filter(Boolean).map(audioOf)); }
+export async function prepareAudio() { await Promise.all([...new Set([...S.p.main, ...S.p.overlays, ...S.p.audios].map(c => c.asset))].map(id => S.assets.get(id)).filter(Boolean).map(audioOf)); await cleanUp(); }
+export async function cleanUp(prog) { for (const id of new Set([...S.p.main, ...S.p.overlays, ...S.p.audios].filter(c => c.clean).map(c => c.asset))) { const a = S.assets.get(id); if (a?.buf && !a.clean) await (await import('./lab.js')).cleanAsset(a, prog); } }
 
 export function schedule(ctx, dest, from, at) {
   const nodes = [], duck = S.p.duck && S.p.audios.some(c => c.role === 'music') ? speechMap() : null, bus = ctx.createDynamicsCompressor();
@@ -34,7 +37,7 @@ export function schedule(ctx, dest, from, at) {
   const { main } = S.p;
   const add = (c, xin, xout) => {
     const a = S.assets.get(c.asset), d = cdur(c); if (!a?.buf || c.vol <= 0) return; const s0 = Math.max(from, c.start), end = Math.min(c.start + d, S.dur || 1e9); if (end - s0 < .005) return;
-    const src = ctx.createBufferSource(), lt = s0 - c.start, len = end - s0; src.buffer = c.speed === 1 ? a.buf : stretched(a, c);
+    const src = ctx.createBufferSource(), lt = s0 - c.start, len = end - s0; src.buffer = c.speed === 1 ? c.clean && a.clean || a.buf : stretched(a, c);
     const off = c.speed === 1 ? c.in + lt : lt, g = ctx.createGain(), when = at + s0 - from, fi = Math.max(c.fadeIn, xin, .004), fo = Math.max(c.fadeOut, xout, .004);
     // منحنى الصوت: التلاشي + تقاطع الانتقال + الخفض التلقائي
     const n = Math.max(2, Math.ceil(len / .01) + 1), cv = new Float32Array(Math.min(n, 60000)), md = c.role === 'music' && duck;

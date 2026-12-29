@@ -1,0 +1,7 @@
+// قص الخلفية: قناع 320×320 من U-2-Net على الجهاز
+import * as ort from '../vendor/ort.wasm.bundle.min.mjs';
+let s; self.onmessage = async ({ data: m }) => { try {
+  if (!s) { ort.env.wasm.wasmBinary = m.wasm; ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1; ort.env.wasm.proxy = false; const box = await caches.open('maqass-tts').catch(() => null), kept = await box?.match(m.url).catch(() => null), r = kept || await fetch(m.url); if (!r.ok) throw new Error('تعذّر تحميل أداة القص'); const b = new Uint8Array(await r.arrayBuffer()); if (!kept) await box?.put(m.url, new Response(b)).catch(() => {}); s = await ort.InferenceSession.create(b, { executionProviders: ['wasm'] }); }
+  const N = 320, q = N * N, d = m.rgba, x = new Float32Array(3 * q), M = [.485, .456, .406], D = [.229, .224, .225]; let mx = 1; for (let i = 0; i < d.length; i++) if (i % 4 < 3 && d[i] > mx) mx = d[i]; for (let i = 0; i < q; i++) for (let c = 0; c < 3; c++) x[c * q + i] = (d[i * 4 + c] / mx - M[c]) / D[c];
+  const o = (await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', x, [1, 3, N, N]) }))[s.outputNames[0]].data.slice(0, q); let a = 1e9, z = -1e9; for (const v of o) { a = Math.min(a, v); z = Math.max(z, v); } for (let i = 0; i < q; i++) o[i] = (o[i] - a) / (z - a || 1); self.postMessage({ mask: o }, [o.buffer]);
+} catch (e) { self.postMessage({ error: e.message || String(e) }); } };

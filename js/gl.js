@@ -114,6 +114,7 @@ void main(){vec2 u=v;float e=t*t*(3.-2.*t),x=e*e*(3.-2.*e);vec2 c=vec2(.5);
  o.a=1.;}`;
 const COPY = HEAD + `uniform sampler2D T;void main(){o=texture(T,vec2(v.x,1.-v.y));}`;
 
+const LOOP = { beat: t => [.1 * Math.max(0, Math.sin(t * 7)) ** 2, 0, 0, 0], jump: t => [0, 0, -.045 * Math.abs(Math.sin(t * 4.5)), 0], shake: t => [0, .006 * Math.sin(t * 41), .004 * Math.sin(t * 53), .06 * Math.sin(t * 34)], float: t => [0, .008 * Math.sin(t * 1.3), .016 * Math.sin(t * 2.1), .05 * Math.sin(t * 1.6)], wave: t => [0, 0, 0, .24 * Math.sin(t * 5)], spin: t => [0, 0, 0, t * 2.4] };
 export class Renderer {
   constructor(cv) {
     this.cv = cv; const g = this.g = cv.getContext('webgl2', { alpha: false, preserveDrawingBuffer: true, antialias: false, powerPreference: 'high-performance' });
@@ -146,7 +147,7 @@ export class Renderer {
     let s = base ? (c.fit === 'cover' ? Math.max(W / w, Hh / h) : Math.min(W / w, Hh / h)) : Math.min(W / w, Hh / h) * .5; s *= c.scale;
     let x = c.x, y = c.y, o = c.opacity, r = c.rot * Math.PI / 180; const k = q * q * (3 - 2 * q);
     if (c.motion === 'in') s *= 1 + .18 * k; else if (c.motion === 'out') s *= 1.18 - .18 * k; else if (c.motion === 'left') { s *= 1.14; x += .06 - .12 * q; } else if (c.motion === 'push') { const e = 1 - (1 - q) ** 3; s *= 1.02 + .2 * e; r += .012 * e; } else if (c.motion === 'hand') { const n = f => Math.sin(lt * f) + Math.sin(lt * f * 1.73 + 1.3) * .6 + Math.sin(lt * f * 2.9 + 4) * .25; s *= 1.07 + .03 * k; x += n(1.1) * .0065; y += n(1.37) * .0058; r += n(.83) * .0045; } else if (c.motion === 'crane') { s *= 1.18 - .06 * k; y += .07 - .13 * k; } else if (c.motion === 'right') { s *= 1.14; x += -.06 + .12 * q; }
-    if (!base) { const a = Math.min(1, lt / .3, (d - lt) / .25), z = 1 - (1 - a) ** 3; if (c.motion === 'pop') { s *= .4 + .6 * z; o *= z; } else if (c.motion === 'fade') o *= a; else if (c.motion === 'rise') { y += (1 - z) * .2; o *= z; } }
+    if (!base) { const a = Math.min(1, lt / .3, (d - lt) / .25), z = 1 - (1 - a) ** 3; if (c.motion === 'pop') { s *= .4 + .6 * z; o *= z; } else if (c.motion === 'fade') o *= a; else if (c.motion === 'rise') { y += (1 - z) * .2; o *= z; } else if (LOOP[c.motion]) { const u = Math.min(1, lt / .38) - 1, b = 1 + 2.7 * u ** 3 + 1.7 * u * u; s *= Math.max(.01, b * Math.min(1, (d - lt) / .2)); const [ds, dx, dy, dr] = LOOP[c.motion](lt); s *= 1 + ds; x += dx; y += dy; r += dr; } }
     let ax = (c.rx || 0) * Math.PI / 180, ay = (c.ry || 0) * Math.PI / 180; const en = 1 - (1 - Math.min(1, lt / .7)) ** 3; if (c.motion === 'flip3') { ay += (1 - en) * -1.45; } else if (c.motion === 'swing3') ay += Math.sin(lt * 1.6) * .38; else if (c.motion === 'tilt3') { ax += .5 * (1 - k); s *= 1 + .1 * k; } else if (c.motion === 'fly3') { ax += (1 - en) * 1.2; y += (1 - en) * .6; }
     g.uniform2f(u.TL, ax, ay); const full = !ax && !ay && !r && !c.chroma && c.fx === 'none' && w * s / 2 - Math.abs(x * W) >= W / 2 - .5 && h * s / 2 - Math.abs(y * Hh) >= Hh / 2 - .5;
     if (e && !e.mip && (base && c.fit === 'blur' && !full || ['blur', 'glow', 'pixel'].includes(c.fx) || s < .6)) { g.generateMipmap(g.TEXTURE_2D); e.mip = true; } g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, e?.mip ? g.LINEAR_MIPMAP_LINEAR : g.LINEAR); if (s < .6 && e?.mip) this.lod = Math.log2(1 / s) * .8; else this.lod = 0;

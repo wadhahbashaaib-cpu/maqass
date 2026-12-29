@@ -1,0 +1,35 @@
+// معمل الصوت والصورة: عزل الضجيج، تغيير الصوت، قص الخلفية. كله على الجهاز
+import { AC } from './media.js';
+import { stretch } from './audio.js';
+let dw, n = 0; const wait = new Map();
+async function rnn(pcm, prog) { if (!dw) { dw = new Worker(new URL('./denoise-worker.js', import.meta.url), { type: 'module' }); dw.onmessage = ({ data: d }) => { const w = wait.get(d.id); if (!w) return; if (d.p != null) return w.prog?.(d.p); wait.delete(d.id); d.error ? w.no(new Error(d.error)) : w.ok(d.out); }; dw.onerror = e => { for (const w of wait.values()) w.no(new Error(e.message || 'تعذّر تشغيل عزل الضجيج')); wait.clear(); dw.terminate(); dw = null; }; } return new Promise((ok, no) => { const id = ++n; wait.set(id, { ok, no, prog }); dw.postMessage({ id, pcm }, [pcm.buffer]); }); }
+const render = async (len, rate, ch, f) => { const o = new OfflineAudioContext(ch, Math.max(1, Math.ceil(len)), rate); f(o); return o.startRendering(); };
+export async function denoise(b, prog) { // صوت الكلام وحده، بنفس طول الأصل
+  const m = await render(b.duration * 48000, 48000, 1, o => { const s = o.createBufferSource(); s.buffer = b; s.connect(o.destination); s.start(); }), x = await rnn(m.getChannelData(0).slice(), prog), r = AC.createBuffer(1, x.length, 48000); r.copyToChannel(x, 0); return r;
+}
+export const cleanAsset = (a, prog) => a.cleanP ||= denoise(a.buf, prog).then(b => (a.clean = b), e => { a.cleanP = null; throw e; });
+export const VFX = { none: 'طبيعي', studio: 'استوديو', deep: 'عميق', high: 'رفيع', giant: 'عملاق', robot: 'روبوت', phone: 'هاتف', radio: 'راديو قديم', hall: 'مسرح', cave: 'كهف', mic: 'مكبّر صوت' };
+const PIT = { deep: .84, high: 1.28, giant: .68 };
+const ir = (o, l, d) => { const b = o.createBuffer(2, l * o.sampleRate, o.sampleRate); for (let c = 0; c < 2; c++) { const x = b.getChannelData(c); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length) ** d; } return b; };
+export async function pitch(b, p) { if (Math.abs(p - 1) < .01) return b; const r = await render(b.length / p, b.sampleRate, 1, o => { const s = o.createBufferSource(); s.buffer = b; s.playbackRate.value = p; s.connect(o.destination); s.start(); }); return stretch(r, 1 / p); }
+export async function voiceFx(b, k) {
+  if (!k || k === 'none') return b; if (PIT[k]) b = await pitch(b, PIT[k]); const tail = { hall: 1.2, cave: 2.4, giant: .8 }[k] || 0;
+  const r = await render(b.length + tail * b.sampleRate, b.sampleRate, tail ? 2 : 1, o => {
+    const s = o.createBufferSource(); s.buffer = b; let t = s; const to = n => { t.connect(n); t = n; }, bq = (type, f, q = .7, g = 0) => { const x = o.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; x.gain.value = g; to(x); }, drive = a => { const w = o.createWaveShaper(), c = new Float32Array(1024); for (let i = 0; i < 1024; i++) c[i] = Math.tanh((i / 511.5 - 1) * a); w.curve = c; to(w); }, comp = () => { const c = o.createDynamicsCompressor(); c.threshold.value = -24; c.ratio.value = 4; to(c); };
+    if (k === 'studio') { bq('highpass', 75); bq('peaking', 160, .9, 2.5); bq('peaking', 350, 1, -2); bq('peaking', 4200, .8, 3); bq('highshelf', 10000, .7, 2.5); comp(); }
+    if (k === 'deep') bq('lowshelf', 180, .7, 4); if (k === 'phone') { bq('highpass', 420); bq('highpass', 420); bq('lowpass', 3000); bq('lowpass', 3000); drive(2.5); } if (k === 'radio') { bq('highpass', 280); bq('lowpass', 4200); bq('peaking', 1600, 1.2, 6); drive(5); } if (k === 'mic') { bq('highpass', 500); bq('peaking', 1900, 1.4, 9); bq('lowpass', 5200); drive(7); }
+    if (k === 'robot') { const g = o.createGain(), l = o.createOscillator(); g.gain.value = 0; l.type = 'square'; l.frequency.value = 62; l.connect(g.gain); l.start(); const mix = o.createGain(), dry = o.createGain(); dry.gain.value = .45; t.connect(g).connect(mix); t.connect(dry).connect(mix); t = mix; const d = o.createDelay(), f = o.createGain(); d.delayTime.value = .011; f.gain.value = .55; t.connect(d); d.connect(f).connect(d); const m = o.createGain(); t.connect(m); d.connect(m); t = m; }
+    if (tail) { const c = o.createConvolver(), w = o.createGain(), m = o.createGain(); c.buffer = ir(o, tail, k === 'cave' ? 2 : 3); w.gain.value = { hall: .35, cave: .65, giant: .3 }[k]; t.connect(c).connect(w).connect(m); t.connect(m); t = m; }
+    t.connect(o.destination); s.start();
+  }); let p = 0; for (let c = 0; c < r.numberOfChannels; c++) for (const v of r.getChannelData(c)) p = Math.max(p, Math.abs(v)); if (p) for (let c = 0; c < r.numberOfChannels; c++) { const d = r.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= .88 / p; } return r;
+}
+// ---------- قص الخلفية ----------
+let cw, wasm;
+const maskOf = img => new Promise(async (ok, no) => { try { wasm ||= await (await fetch(new URL('../vendor/ort-wasm-simd-threaded.wasm', import.meta.url))).arrayBuffer(); cw ||= new Worker(new URL('./cutout-worker.js', import.meta.url), { type: 'module' }); cw.onmessage = ({ data: d }) => d.error ? no(new Error(d.error)) : ok(d.mask); cw.onerror = e => { cw = null; no(new Error(e.message || 'تعذّر تشغيل أداة القص')); }; const c = new OffscreenCanvas(320, 320), g = c.getContext('2d'); g.drawImage(img, 0, 0, 320, 320); cw.postMessage({ wasm, url: new URL('../models/cutout/silueta.onnx', import.meta.url).href, rgba: g.getImageData(0, 0, 320, 320).data }); } catch (e) { no(e); } });
+export async function cutout(img, { outline = false, crop = false } = {}) { // يرجّع PNG شفافاً
+  const m = await maskOf(img), k = Math.min(1, 2400 / Math.max(img.width, img.height)), W = Math.round(img.width * k), H = Math.round(img.height * k), mc = new OffscreenCanvas(320, 320), md = new ImageData(320, 320); let x0 = 320, y0 = 320, x1 = -1, y1 = -1;
+  for (let i = 0; i < m.length; i++) { const t = Math.min(1, Math.max(0, (m[i] - .25) / .5)), a = t * t * (3 - 2 * t); md.data[i * 4 + 3] = a * 255; if (a > .5) { const x = i % 320, y = i / 320 | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } } if (x1 < 0) throw new Error('ما لقيت شيئاً واضحاً أقصه في الصورة');
+  mc.getContext('2d').putImageData(md, 0, 0); const c = new OffscreenCanvas(W, H), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(mc, 0, 0, W, H); g.globalCompositeOperation = 'source-in'; g.drawImage(img, 0, 0, W, H);
+  const R = outline ? Math.max(4, Math.min(W, H) * .018) : 0, P = Math.ceil(R + 2), bx = crop ? Math.max(0, x0 / 320 * W - 4) : 0, by = crop ? Math.max(0, y0 / 320 * H - 4) : 0, bw = crop ? Math.min(W - bx, (x1 - x0 + 1) / 320 * W + 8) : W, bh = crop ? Math.min(H - by, (y1 - y0 + 1) / 320 * H + 8) : H, o = new OffscreenCanvas(Math.ceil(bw) + P * 2, Math.ceil(bh) + P * 2), q = o.getContext('2d');
+  if (outline) { for (let i = 0; i < 32; i++) q.drawImage(c, P - bx + Math.cos(i / 16 * Math.PI) * R, P - by + Math.sin(i / 16 * Math.PI) * R); q.globalCompositeOperation = 'source-in'; q.fillStyle = '#fff'; q.fillRect(0, 0, o.width, o.height); q.globalCompositeOperation = 'source-over'; } q.drawImage(c, P - bx, P - by); return o.convertToBlob({ type: 'image/png' });
+}

@@ -1,8 +1,9 @@
 // الشبكة أولاً، والنسخة المحفوظة عند انقطاعها. النماذج يحفظها البرنامج بنفسه
-const C = 'maqass-6';
+const C = 'maqass-7';
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => /^maqass-\d+$/.test(k) && k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.includes('/models/') || e.request.headers.has('range')) return;
+  if (/\/(vendor|stickers|fonts)\//.test(u.pathname)) { e.respondWith(caches.open(C).then(async c => await c.match(e.request) || fetch(e.request).then(r => { if (r.status === 200) c.put(e.request, r.clone()).catch(() => {}); return r; }))); return; } // ملفات لا تتغير: من الجهاز فوراً
   e.respondWith(fetch(e.request).then(r => { if (r.status === 200) { const k = r.clone(); e.waitUntil(caches.open(C).then(c => c.put(e.request, k)).catch(() => {})); } return r; }).catch(async x => await caches.match(e.request, { ignoreSearch: true }) || Promise.reject(x)));
 });

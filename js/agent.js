@@ -1,3 +1,4 @@
+import { NAMES, LABELS } from './stickers.js';
 // Claude داخل المحرر: يقرأ المشروع وينفّذ التعديلات بنفسه عبر أدوات الصفحة
 import * as MB from 'mediabunny';
 import { S, RATIOS, find, cdur, clamp, uid, fmt, newClip, newText, commit, undo, layout } from './core.js';
@@ -9,10 +10,10 @@ import * as AI from './ai.js';
 import { GUIDE } from './anime.js';
 
 const r2 = v => Math.round(v * 100) / 100, keys = o => Object.keys(o);
-const MOTION = { main: ['none', 'in', 'out', 'left', 'right', 'push', 'hand', 'crane', 'flip3', 'swing3', 'tilt3', 'fly3'], overlays: ['none', 'pop', 'fade', 'rise', 'in', 'flip3', 'swing3', 'tilt3', 'fly3'] };
+const MOTION = { main: ['none', 'in', 'out', 'left', 'right', 'push', 'hand', 'crane', 'flip3', 'swing3', 'tilt3', 'fly3'], overlays: ['none', 'pop', 'fade', 'rise', 'beat', 'jump', 'float', 'wave', 'shake', 'spin', 'in', 'flip3', 'swing3', 'tilt3', 'fly3'] };
 const MAT = ['plastic', 'metal', 'gold', 'chrome', 'matte', 'neon', 'glass', 'toon'], ANIM3 = ['none', 'spin', 'sway', 'float', 'bounce', 'tumble', 'pulse', 'orbit', 'wave'], IN3 = ['none', 'flip', 'fly', 'drop', 'spin', 'rise', 'grow'], SHAPE = ['cube', 'ball', 'ring', 'gem', 'coin', 'star', 'heart', 'arrow', 'play', 'check', 'knot'];
 // كل خاصية قابلة للتعديل ومداها: رقم [أدنى، أعلى]، قائمة، 'b' منطقي، 'c' لون، 'c?' لون أو فارغ، 't' نص
-const SND = { speed: [.25, 4], vol: [0, 2], fadeIn: [0, 5], fadeOut: [0, 5], enh: 'b' };
+const SND = { speed: [.25, 4], vol: [0, 2], fadeIn: [0, 5], fadeOut: [0, 5], enh: 'b', clean: 'b' };
 const PIC = { ...SND, x: [-1, 1], y: [-1, 1], scale: [.1, 5], rot: [-180, 180], rx: [-75, 75], ry: [-75, 75], flip: 'b', filter: keys(FILTERS), filterA: [0, 1], fx: keys(FX), fxA: [0, 1], bright: [-1, 1], contrast: [-1, 1], saturation: [-1, 1], warmth: [-1, 1], sharpen: [0, 1], vignette: [0, 1] };
 const ADJ = { bright: 'b', contrast: 'c', saturation: 's', warmth: 't', sharpen: 'sh', vignette: 'v' };
 const LOOK = { font: keys(FONTS), size: [20, 400], color: 'c', hl: 'c', stroke: 'c', strokeW: [0, 30], bg: 'c?', bgA: [0, 1], mode: keys(MODES), shadow: [0, 1], x: [0, 1], y: [0, 1], w: [.2, 1] };
@@ -65,11 +66,11 @@ remove_silence {level 0-1 default .45, min seconds default .55} | remove_fillers
 set {id | ids:[..] | all:"main"|"overlays"|"texts"|"d3"|"audios", props:{...}} | image_duration {id,seconds}
 transition {type, dur .1-2, after?:clip id} (no "after" = every join; type "none" removes)
 add_text {text,start,dur,props} | add_3d {text or shape, start,dur,props} | add_media {file, as:"main"|"overlay"|"audio", start, props} | add_music {kind, vol} | add_sfx {kind,start,vol} | whoosh_on_transitions {}
-pro_edit {look:${keys(LOOKS).join('|')}, music?:false} finished professional edit of the whole video in one step: cuts to the music beat, alternating framing, camera moves, colour grade, transitions, music with ducking. Prefer it when the user asks for a professional, luxurious or cinematic edit | add_voice {text, start, voice 0-9 (5-9 men, 0-4 women), lang} speaks text as voice-over on the user's device
+pro_edit {look:${keys(LOOKS).join('|')}, music?:false} finished professional edit of the whole video in one step: cuts to the music beat, alternating framing, camera moves, colour grade, transitions, music with ducking. Prefer it when the user asks for a professional, luxurious or cinematic edit | add_voice {text, start, voice 0-9 (5-9 men, 0-4 women), lang} speaks text as voice-over on the user's device | add_sticker {name:${keys(NAMES).filter(k => /^[a-z]/.test(k)).join('|')} or text + style:${keys(LABELS).join('|')}, start, dur?, x?, y?, motion?} animated sticker | clean_audio {} removes background noise from the video's sound (enh = clearer speech, clean = noise removal as clip props)
 captions {template?, props?} builds captions if none exist (needs transcribe first) and styles them | fix_captions {lines:[{id,text}]} | delete_captions {ids or all:true}
 project {ratio, bg, duck, name} | seek {at} | open_export {} opens the export window; the user presses start | undo {steps}
 
-set props. main/overlays: ${keys(PIC).join(', ')}, fit(main: blur|cover|contain), motion(${MOTION.main.join('|')}; overlays also pop|fade|rise), overlays: start, opacity, round. x,y are offsets, 0 = center. bright/contrast/saturation/warmth are -1..1.
+set props. main/overlays: ${keys(PIC).join(', ')}, fit(main: blur|cover|contain), motion(${MOTION.main.join('|')}; overlays also pop|fade|rise|beat|jump|float|wave|shake|spin), overlays: start, opacity, round. x,y are offsets, 0 = center. bright/contrast/saturation/warmth are -1..1.
 texts and captions: font(${keys(FONTS).join('|')}), size(title 90-140, captions 60-90, on a 1080 wide frame), color, hl, stroke, strokeW, bg("" for none), mode(${keys(MODES).join('|')}), shadow, x,y(0..1, .5 center), w; texts also text,start,dur,rot,inA,outA(${keys(ANIMS).join('|')}); captions also maxWords,noPunct,on.
 d3: text,start,dur,font,mat(${MAT.join('|')}),color,side,depth,x,y(-.5...5, 0 center, negative y is up),scale,rx,ry,rz,anim(${ANIM3.join('|')}),speed,inA,outA(${IN3.join('|')}),light. shapes: ${SHAPE.join('|')}.
 audios: start,vol,speed,fadeIn,fadeOut,enh. enh cleans up speech.
@@ -106,6 +107,8 @@ export function makeOps(ui) {
       for (let i = 0; i < m.length && m.length < 160; i++) { const c = m[i]; if (kind(c) === 'image' || cdur(c) < shot * 1.5) continue; const at = Math.ceil((c.start + shot * .55) / bar) * bar - c.start; if (at < .6 || cdur(c) - at < .8) continue; const n = structuredClone(c), k = c.in + at * c.speed; n.id = uid(); n.in = k; n.fadeIn = 0; c.out = k; c.fadeOut = 0; c.trans = null; m.splice(i + 1, 0, n); layout(); }
       m.forEach((c, i) => { c.filter = L.filter; c.filterA = 1; c.motion = L.mot[i % L.mot.length]; if (kind(c) === 'image') c.fit = 'cover'; if (c.scale === 1 || c.pro) { c.scale = kind(c) !== 'image' && i % 2 ? L.punch : 1; c.pro = 1; } if (L.fx !== 'none' && ['none', 'real'].includes(c.fx)) { c.fx = L.fx; c.fxA = .45; } else if (c.fx === 'real') c.fx = 'none'; }); layout(); S.p.duck = true;
       if (o.music !== false) { const old = S.p.audios.filter(c => c.role === 'music'); if (old.every(c => S.assets.get(c.asset)?.gen)) { S.p.audios = S.p.audios.filter(c => c.role !== 'music'); await ui.gen(L.music, true, 0, .38); } } if (m.some(c => c.trans)) await ui.transSound(); return `${m.length} shots, look ${L.name}`; },
+    async add_sticker(o) { const code = o.name && NAMES[String(o.name)]; if (!code && !o.text) throw new Error('unknown sticker name'); if (o.motion && !MOTION.overlays.includes(o.motion)) throw new Error('unknown motion'); const n = (v, a, b) => v == null || isNaN(v) ? undefined : clamp(+v, a, b), c = await ui.sticker({ ...(code ? { code } : { text: String(o.text).slice(0, 40), style: LABELS[o.style] ? o.style : 'pill' }), start: span(o, 1).start, dur: n(o.dur, .3, 60), x: n(o.x, -.5, .5), y: n(o.y, -.5, .5), motion: o.motion }); return `id ${c.id}`; },
+    async clean_audio() { const l = S.p.main.filter(c => S.assets.get(c.asset)?.hasAudio); if (!l.length) throw new Error('no clip with sound'); await ui.isolate(l); return 'noise removed'; },
     async add_voice(o) { const t = span(o, 1).start, a = await ui.speak(String(o.text || ''), o), c = { ...newClip(a), start: t, role: 'voice', label: 'تعليق', vol: 1 }; S.p.audios.push(c); return `id ${c.id}, ${r2(a.dur)} s`; },
     async whoosh_on_transitions() { if (!S.p.main.some(c => c.trans)) throw new Error('there are no transitions'); layout(); await ui.transSound(); },
     async captions(o) { const st = S.p.capStyle, t = structuredClone(st); if (o.template) { if (!TEMPLATES[o.template]) throw new Error('unknown template'); Object.assign(t, { shadow: 0, bgA: .8 }, TEMPLATES[o.template][1]); } put(t, SPEC.caps, o.props); const re = t.maxWords !== st.maxWords; if (!S.p.caps.length) need(); Object.assign(st, t, o.props?.on == null ? { on: true } : {}); if (!S.p.caps.length) AI.buildCaptions(); else if (re) ui.regroup(); await fonts(); return `${S.p.caps.length} caption lines`; },

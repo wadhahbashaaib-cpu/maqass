@@ -118,7 +118,7 @@ export function syncVideos(t, playing) {
       if (v.paused) { if (Math.abs(d) > .06) v.currentTime = to; v.play().catch(() => {}); }
       else if (Math.abs(d) > .35 && !v.seeking) v.currentTime = to + .05;
       v.playbackRate = clamp(c.speed * (Math.abs(d) > .03 ? 1 + clamp(d * 1.5, -.25, .25) : 1), .0625, 16);
-    } else { if (!v.paused) v.pause(); if (Math.abs(d) > .008 && !v.seeking) v.currentTime = to; else if (Math.abs(d) > .008) v.addEventListener('seeked', () => syncVideos(S.t, S.playing), { once: true }); }
+    } else { if (!v.paused) v.pause(); if (Math.abs(d) > .008 && !v.seeking) v.currentTime = to; else if (Math.abs(d) > .008 && !v.again) { v.again = true; v.addEventListener('seeked', () => { v.again = false; syncVideos(S.t, S.playing); }, { once: true }); } }
   }
   for (const c of soon) { const { v } = take(c, S.assets.get(c.asset), busy); if (!v.paused) v.pause(); if (Math.abs(v.currentTime - c.in) > .03 && !v.seeking) v.currentTime = c.in; }
 }
