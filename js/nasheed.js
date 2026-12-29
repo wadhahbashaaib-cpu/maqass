@@ -21,3 +21,13 @@ const length = b => new Promise(ok => { const a = new Audio(), u = URL.createObj
 export async function keep(files, on) { // يرجّع كم انحفظ وكم ما اشتغل
   let ok = 0, bad = 0, i = 0; navigator.storage?.persist?.().catch(() => {}); for (const f of files) { on?.(++i, files.length); const dur = await length(f); if (dur == null) { bad++; continue; } try { await run('readwrite', s => s.put({ id: 'my' + Date.now().toString(36) + i, t: f.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().slice(0, 80), by: 'من جهازك', dur, k: 'mine', mine: true, b: f, ext: f.name.split('.').pop(), at: Date.now() + i })); ok++; } catch (e) { if (e?.name === 'QuotaExceededError') throw new Error(`امتلأت مساحة الجهاز بعد ${ok}`); bad++; } } return { ok, bad };
 }
+
+// نقل الشنطة: ملف واحد فيه كل الأناشيد. الترويسة: MQB1 ثم طول الفهرس ثم الفهرس ثم الملفات
+export async function pack() { const l = await mine(); if (!l.length) throw new Error('الشنطة فاضية. أضف أناشيدك أول'); const j = new TextEncoder().encode(JSON.stringify(l.map(x => ({ t: x.t, dur: x.dur, ext: x.ext, type: x.b.type, size: x.b.size })))), n = new Uint8Array(4); new DataView(n.buffer).setUint32(0, j.length); return { b: new Blob(['MQB1', n, j, ...l.map(x => x.b)], { type: 'application/octet-stream' }), n: l.length }; }
+export const packed = async f => await f.slice(0, 4).text() === 'MQB1';
+export async function unpack(f, on) { // الموجود من قبل ما يتكرر
+  const bad = () => new Error('الملف ناقص أو خربان. انقله مرة ثانية'); let L, p; try { const k = new DataView(await f.slice(4, 8).arrayBuffer()).getUint32(0); p = 8 + k; L = JSON.parse(await f.slice(8, p).text()); } catch { throw bad(); }
+  if (!Array.isArray(L) || L.some(x => !Number.isSafeInteger(x?.size) || x.size < 0) || p + L.reduce((a, x) => a + x.size, 0) !== f.size) throw bad();
+  const have = new Set((await mine()).map(x => x.t + '|' + x.b.size)); let ok = 0, same = 0, i = 0; navigator.storage?.persist?.().catch(() => {});
+  for (const x of L) { on?.(++i, L.length); const t = String(x.t).slice(0, 80), at = p; p += x.size; if (have.has(t + '|' + x.size)) { same++; continue; } const b = new Blob([await f.slice(at, p).arrayBuffer()], { type: String(x.type || 'audio/mpeg') }); try { await run('readwrite', s => s.put({ id: 'my' + Date.now().toString(36) + 'p' + i, t, by: 'من جهازك', dur: +x.dur || 0, k: 'mine', mine: true, b, ext: String(x.ext || 'mp3').slice(0, 8), at: Date.now() + i })); ok++; } catch (e) { if (e?.name === 'QuotaExceededError') throw new Error(`امتلأت مساحة الجهاز بعد ${ok}`); throw e; } } return { ok, same };
+}
