@@ -79,10 +79,10 @@ export async function sheet(imgs) { const n = imgs.length, c = new OffscreenCanv
 // ---------- محرك رسم مقص ----------
 export const LOOKS2 = {
   anime: ['أنمي حديث', { brush: 5.5, passes: 2, line: 1.1, thr: .011, soft: .03, ink: .9, steps: 7, edge: 4, cel: .75, sat: 1.22, pop: .8, shade: .55, lift: .02, glow: .2 }],
-  film: ['فيلم مرسوم', { brush: 8, passes: 2, line: .9, thr: .014, soft: .05, ink: .4, steps: 0, edge: 4, cel: 0, sat: 1.25, pop: .7, shade: .5, lift: .06, glow: .32, paper: .6 }],
-  comic: ['كوميك', { brush: 7, passes: 2, line: 1.7, thr: .008, soft: .018, ink: 1, steps: 4, edge: 10, cel: .95, sat: 1.35, pop: 1, shade: .3, lift: 0, glow: 0 }],
-  manga: ['مانجا', { brush: 6, passes: 2, line: 1.3, thr: .007, soft: .018, ink: 1, steps: 0, edge: 4, cel: 0, sat: 0, pop: .9, shade: 0, lift: 0, glow: 0, mono: 1 }],
-  water: ['ألوان مائية', { brush: 10, passes: 2, line: .9, thr: .01, soft: .05, ink: .45, steps: 6, edge: 3, cel: .4, sat: .95, pop: .5, shade: .3, lift: .16, glow: .15, paper: 1 }]
+  film: ['فيلم مرسوم', { tex: 2.4, brush: 8, passes: 2, line: .9, thr: .014, soft: .05, ink: .4, steps: 0, edge: 4, cel: 0, sat: 1.25, pop: .7, shade: .5, lift: .06, glow: .32, paper: .6 }],
+  comic: ['كوميك', { tex: 3.2, brush: 7, passes: 2, line: 1.7, thr: .008, soft: .018, ink: 1, steps: 4, edge: 10, cel: .95, sat: 1.35, pop: 1, shade: .3, lift: 0, glow: 0 }],
+  manga: ['مانجا', { tex: 2.6, brush: 6, passes: 2, line: 1.3, thr: .007, soft: .018, ink: 1, steps: 0, edge: 4, cel: 0, sat: 0, pop: .9, shade: 0, lift: 0, glow: 0, mono: 1 }],
+  water: ['ألوان مائية', { tex: 3.4, brush: 10, passes: 2, line: .9, thr: .01, soft: .05, ink: .45, steps: 6, edge: 3, cel: .4, sat: .95, pop: .5, shade: .3, lift: .16, glow: .15, paper: 1 }]
 };
 export function lookFrom(m) { // يحوّل قياسات الستايل المتعلَّم إلى إعدادات رسم
   const c = (v, a, b) => Math.min(b, Math.max(a, v)), q = m || { ink: .03, flat: .5, ch: .1, con: .2, light: .55 }, f = c((q.flat - .25) / .45, 0, 1), i = c(q.ink / .06, 0, 1); return { brush: 5 + 4 * f, passes: 2, line: .9 + .9 * i, thr: .014 - .006 * i, soft: .045 - .025 * i, ink: .35 + .65 * i, steps: f > .25 ? Math.round(9 - 4 * f) : 0, edge: 3 + 6 * f, cel: .9 * f, sat: c(.85 + q.ch * 2.6, .8, 1.4), pop: c(q.con * 3.6, .4, 1), shade: .4, lift: q.con < .15 ? .1 : .02, glow: q.light > .5 ? .2 : .08, paper: f < .3 ? .8 : 0 };
