@@ -1,0 +1,9 @@
+{
+  "name": "maqass-claude",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "يوصل تطبيق Claude ببرنامج مقص",
+  "scripts": { "dev": "wrangler dev", "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "^4.100.0" }
+}
