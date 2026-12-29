@@ -1,7 +1,7 @@
 // رسم النصوص والكابشن كلمةً كلمة مع تشكيل الحروف العربية ودعم اتجاه RTL
 import { S, clamp, cdur, lerp } from './core.js';
 
-export const FONTS = { Cairo: 800, Tajawal: 800, Almarai: 800, Changa: 700, 'Readex Pro': 700, 'El Messiri': 700, Lalezar: 400, Rakkas: 400, Marhey: 700, 'Baloo Bhaijaan 2': 800, 'Reem Kufi': 700, 'Aref Ruqaa': 700, Amiri: 700, Mirza: 700 };
+export const FONTS = { Cairo: 800, Tajawal: 800, Almarai: 800, Changa: 700, 'Readex Pro': 700, 'El Messiri': 700, Lalezar: 400, Rakkas: 400, Marhey: 700, 'Baloo Bhaijaan 2': 800, 'Reem Kufi': 700, 'Aref Ruqaa': 700, Amiri: 700, Mirza: 700, Alexandria: 800, Zain: 800, Beiruti: 800, Kufam: 800, Rubik: 800, Lemonada: 700, 'Noto Kufi Arabic': 800, Blaka: 400, Handjet: 700 };
 export const MODES = { none: 'ثابت', box: 'صندوق متحرك', karaoke: 'تلوين الكلمة', fill: 'تعبئة كاريوكي', pop: 'ظهور قافز', one: 'كلمة واحدة', rise: 'صعود', bounce: 'قفز الكلمة', glow: 'توهج', type: 'آلة كاتبة', wave: 'موجة', zoomw: 'تكبير الكلمة' };
 export const ANIMS = { none: 'بدون', fade: 'تلاشي', pop: 'قفز', up: 'من الأسفل', down: 'من الأعلى', left: 'من اليسار', right: 'من اليمين', zoom: 'تقريب', spin: 'دوران' };
 export const TEMPLATES = {
@@ -16,7 +16,11 @@ export const TEMPLATES = {
   rise: ['وثائقي', { font: 'El Messiri', mode: 'rise', color: '#fff7e8', hl: '#fff7e8', strokeW: 0, stroke: '#000000', bg: '', shadow: .8, size: 70 }],
   type: ['آلة كاتبة', { font: 'Reem Kufi', mode: 'type', color: '#111111', hl: '#111111', strokeW: 0, stroke: '#ffffff', bg: '#ffffff', bgA: .95, size: 64 }],
   ruqaa: ['رقعة', { font: 'Aref Ruqaa', mode: 'zoomw', color: '#ffffff', hl: '#ffb35c', strokeW: 8, stroke: '#2a1406', bg: '', size: 88 }],
-  wave: ['موجة', { font: 'Rakkas', mode: 'wave', color: '#fdf3d8', hl: '#ff8a5c', strokeW: 10, stroke: '#1f1a17', bg: '', size: 84 }]
+  wave: ['موجة', { font: 'Rakkas', mode: 'wave', color: '#fdf3d8', hl: '#ff8a5c', strokeW: 10, stroke: '#1f1a17', bg: '', size: 84 }],
+  anime: ['أوبننج أنمي', { font: 'Alexandria', mode: 'zoomw', color: '#ffffff', hl: '#ffcf33', strokeW: 18, stroke: '#1b1140', bg: '', shadow: .7, size: 92 }],
+  shonen: ['قتال', { font: 'Blaka', mode: 'bounce', color: '#fff3d0', hl: '#ff3b1f', strokeW: 16, stroke: '#14060a', bg: '', shadow: .9, size: 118 }],
+  manga: ['مانجا', { font: 'Kufam', mode: 'pop', color: '#0d0d10', hl: '#0d0d10', strokeW: 16, stroke: '#ffffff', bg: '', size: 80 }],
+  slice: ['أنمي هادئ', { font: 'Zain', mode: 'rise', color: '#ffffff', hl: '#ffe6ef', strokeW: 6, stroke: '#5b6f9c', bg: '', shadow: .35, size: 80 }]
 };
 export const loadFont = f => document.fonts.load(`${FONTS[f] || 700} 40px "${f}"`, 'أبجد هوّز ABC 123').catch(() => {});
 export const loadFonts = p => Promise.all([...new Set([p.capStyle.font, ...p.texts.map(t => t.font)])].map(loadFont));

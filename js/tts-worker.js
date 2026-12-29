@@ -21,6 +21,6 @@ async function one(text, lang, v, steps, speed, mix) {
   return (await vo.run({ latent: T(x, [1, LD, L]) })).wav_tts.data.slice(0, Math.floor(dur * SR));
 }
 self.onmessage = async ({ data: m }) => { try {
-  await (ready ||= load(m.id, m.base, m.wasm).catch(e => { ready = null; throw e; })); const c = chunks(m.text), out = []; seed = 7 + m.voice; const t0 = performance.now(); for (let i = 0; i < c.length; i++) { out.push(await one(c[i], m.lang, m.voice, m.steps || 8, m.speed || 1.05, m.mix)); if (i < c.length - 1) out.push(new Float32Array(SR * .22)); post({ id: m.id, type: 'say', p: (i + 1) / c.length }); }
+  await (ready ||= load(m.id, m.base, m.wasm).catch(e => { ready = null; throw e; })); const c = chunks(m.text), out = []; seed = 7 + m.voice; const t0 = performance.now(); for (let i = 0; i < c.length; i++) { out.push(await one(c[i], m.lang, m.voice, m.steps || 8, m.speed || 1.05, m.mix)); if (i < c.length - 1) out.push(new Float32Array(SR * (/[؟?]$/.test(c[i]) ? .3 : /[…]$/.test(c[i]) ? .42 : .24) * (.85 + .3 * rnd()) | 0)); post({ id: m.id, type: 'say', p: (i + 1) / c.length }); }
   const n = out.reduce((a, x) => a + x.length, 0), pcm = new Float32Array(n); let i = 0; for (const x of out) { pcm.set(x, i); i += x.length; } post({ id: m.id, type: 'done', pcm, sr: SR, ms: performance.now() - t0 }, [pcm.buffer]);
 } catch (e) { post({ id: m.id, type: 'error', message: e.message || String(e) }); } };

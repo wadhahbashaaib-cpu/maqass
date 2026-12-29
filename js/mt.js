@@ -1,0 +1,11 @@
+// ترجمة على الجهاز: عربي ↔ إنجليزي (نماذج فايرفوكس)
+let w, n = 0, ready; const wait = new Map(), have = new Map();
+const ask = (name, ...args) => new Promise((ok, no) => { const id = ++n; wait.set(id, { ok, no }); w.postMessage({ id, name, args }); });
+export const canMT = (a, b) => a === 'ar' && b === 'en' || a === 'en' && b === 'ar';
+async function start() { w = new Worker(new URL('../vendor/bergamot/translator-worker.js', import.meta.url)); w.onmessage = ({ data: d }) => { const c = wait.get(d.id); if (!c) return; wait.delete(d.id); d.error ? c.no(new Error(d.error.message)) : c.ok(d.result); }; w.onerror = e => { for (const c of wait.values()) c.no(new Error(e.message || 'تعذّر تشغيل الترجمة')); wait.clear(); have.clear(); ready = null; }; await ask('initialize', { cacheSize: 0 }); }
+async function get(url, on) { const box = await caches.open('maqass-tts').catch(() => null), kept = await box?.match(url).catch(() => null), r = kept || await fetch(url); if (!r.ok) throw new Error('تعذّر تنزيل الترجمة'); const rd = r.body.getReader(), p = []; let z = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; p.push(value); z += value.length; on(value.length); } const u = new Uint8Array(await new Blob(p).arrayBuffer()); if (!kept) await box?.put(url, new Response(u)).catch(() => {}); return u.buffer; }
+export async function mt(texts, from, to, prog) {
+  if (!canMT(from, to)) throw new Error('الترجمة على الجهاز بين العربي والإنجليزي فقط'); await (ready ||= start().catch(e => { ready = null; throw e; })); const k = from === 'ar' ? 'aren' : 'enar';
+  if (!have.has(k)) have.set(k, (async () => { let g = 0; const on = b => { g += b; prog?.('أجهّز الترجمة (37 م.ب، مرة واحدة)…', Math.min(1, g / 37e6)); }, u = f => get(new URL(`../models/mt/${k}.${f}`, import.meta.url).href, on), [model, shortlist, v] = await Promise.all([u('model.bin'), u('lex.bin'), u('vocab.spm')]); await ask('loadTranslationModel', { from, to }, { model, shortlist, vocabs: [v] }); })().catch(e => { have.delete(k); throw e; }));
+  await have.get(k); prog?.('أترجم الكلام…', null); const out = []; for (let i = 0; i < texts.length; i += 16) { const r = await ask('translate', { models: [{ from, to }], texts: texts.slice(i, i + 16).map(text => ({ text, html: false, qualityScores: false })) }); out.push(...r.map(x => x.target.text.trim())); } return out;
+}

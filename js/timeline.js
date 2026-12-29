@@ -27,7 +27,7 @@ export function render() {
   const box = $('#tracks'); if (!box) return; layout(); const W = Math.max($('#tl').clientWidth, px(S.dur) + 260); box.textContent = ''; box.style.width = W + 'px'; ruler(W);
   const { p } = S; const row = (cls, list, dur, label, H) => {
     if (!list.length) return; const ln = lanes(list, dur), n = Math.max(...ln) + 1, r = el('row ' + cls, box); r.style.height = n * (H + 4) + 'px';
-    list.forEach((c, i) => { const w = Math.max(6, dur(c) * zoom), e = el('clip ' + cls + (S.sel === c.id ? ' sel' : ''), r); e.dataset.id = c.id; e.style.cssText = `left:${px(c.start)}px;width:${w}px;top:${ln[i] * (H + 4)}px;height:${H}px`; if (c.asset) { const s = strip(c, w, H); s && e.append(s); } const t = el('lb', e); t.textContent = label(c); if (S.sel === c.id) { el('hd l', e); el('hd r', e); } });
+    list.forEach((c, i) => { const w = Math.max(6, dur(c) * zoom), e = el('clip ' + cls + (S.sel === c.id ? ' sel' : ''), r); e.dataset.id = c.id; e.style.cssText = `left:${px(c.start)}px;width:${w}px;top:${ln[i] * (H + 4)}px;height:${H}px`; if (c.asset) { const s = strip(c, w, H); s && e.append(s); } const t = el('lb', e); t.textContent = label(c); if (/^[\s\d\W]*[a-z]/i.test(t.textContent) && !/^[^a-z]*[\u0600-\u06ff]/i.test(t.textContent)) t.style.direction = 'ltr'; if (S.sel === c.id) { el('hd l', e); el('hd r', e); } });
   };
   row('text', p.texts, c => c.dur, c => c.text, 26);
   row('d3', p.d3, c => c.dur, c => '3D ' + (c.kind === 'text' ? c.text.replace(/\n/g, ' ') : c.label || ''), 26);

@@ -31,7 +31,8 @@ function speechMap() {
 export async function prepareAudio() { await Promise.all([...new Set([...S.p.main, ...S.p.overlays, ...S.p.audios].map(c => c.asset))].map(id => S.assets.get(id)).filter(Boolean).map(audioOf)); await cleanUp(); }
 export async function cleanUp(prog) { for (const id of new Set([...S.p.main, ...S.p.overlays, ...S.p.audios].filter(c => c.clean).map(c => c.asset))) { const a = S.assets.get(id); if (a?.buf && !a.clean) await (await import('./lab.js')).cleanAsset(a, prog); } }
 
-export function schedule(ctx, dest, from, at) {
+export async function mainMix() { await prepareAudio(); const o = new OfflineAudioContext(1, Math.max(1, Math.ceil((S.mainEnd || S.dur) * 48000)), 48000); schedule(o, o.destination, 0, 0, true); return o.startRendering(); } // صوت الفيديو وحده
+export function schedule(ctx, dest, from, at, only) {
   const nodes = [], duck = S.p.duck && S.p.audios.some(c => c.role === 'music') ? speechMap() : null, bus = ctx.createDynamicsCompressor();
   bus.threshold.value = -3; bus.knee.value = 3; bus.ratio.value = 12; bus.attack.value = .003; bus.release.value = .12; { const g = ctx.createGain(); g.gain.value = .9; bus.connect(g); g.connect(dest); }
   const { main } = S.p;
@@ -46,7 +47,7 @@ export function schedule(ctx, dest, from, at) {
     let tail = src; if (c.enh) { const f = (type, fr, q, gn) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = fr; b.Q.value = q; if (gn) b.gain.value = gn; tail.connect(b); tail = b; }; f('highpass', 85, .7); f('peaking', 300, 1, -2.5); f('peaking', 3200, .9, 4); f('highshelf', 9000, .7, 1.5); const k = ctx.createDynamicsCompressor(); k.threshold.value = -26; k.ratio.value = 3.5; const mk = ctx.createGain(); mk.gain.value = 1.25; tail.connect(k); k.connect(mk); tail = mk; }
     tail.connect(g); g.connect(bus); src.start(when, off, len + .01); nodes.push(src);
   };
-  main.forEach((c, i) => add(c, i ? main[i - 1].td : 0, c.td)); S.p.overlays.forEach(c => add(c, 0, 0)); S.p.audios.forEach(c => add(c, 0, 0));
+  main.forEach((c, i) => add(c, i ? main[i - 1].td : 0, c.td)); if (!only) S.p.overlays.forEach(c => add(c, 0, 0)); if (!only) S.p.audios.forEach(c => add(c, 0, 0));
   return () => { for (const n of nodes) try { n.stop(); n.disconnect(); } catch { } bus.disconnect(); };
 }
 export async function mixdown(rate = 48000) {

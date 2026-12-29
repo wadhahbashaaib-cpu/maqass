@@ -1,4 +1,5 @@
 // استيراد الملفات، فك الصوت، الصور المصغّرة، ومشغّل المعاينة
+import { near, warm, clearScrub } from './scrub.js';
 import * as MB from 'mediabunny';
 import { PRO, S, uid, clamp, cdur, saveAsset, emit } from './core.js';
 
@@ -125,7 +126,8 @@ export function syncVideos(t, playing) {
 export function previewSource(c) {
   const a = S.assets.get(c.asset); if (!a) return null; if (a.kind === 'image') return { src: a.img, w: a.w, h: a.h, still: true };
   if (a.kind === 'scene') return sceneSource(c.id, a, clamp(c.in + (S.t - c.start) * c.speed, c.in, c.out - .001), S.playing ? (PRO ? 720 : 480) : PRO ? 1080 : 720);
-  const e = pool.find(p => p.clip === c.id); if (!e || e.v.readyState < 2 || e.v.seeking && !S.playing) return { w: a.w, h: a.h };
+  const e = pool.find(p => p.clip === c.id), at = c.in + (S.t - c.start) * c.speed; if (!S.playing) { warm(a, at, openInput, redraw); if (!e || e.v.readyState < 2 || e.v.seeking || Math.abs(e.v.currentTime - at) > .1) { const f = near(a, at); if (f) return { src: f.b, w: a.w, h: a.h, stamp: f.t }; } }
+  if (!e || e.v.readyState < 2 || e.v.seeking && !S.playing) return { w: a.w, h: a.h };
   return { src: e.v, w: a.w, h: a.h };
 }
-export const clearPool = () => { for (const p of pool) { p.v.pause(); p.v.removeAttribute('src'); p.v.load(); } pool.length = 0; };
+export const clearPool = () => { clearScrub(); for (const p of pool) { p.v.pause(); p.v.removeAttribute('src'); p.v.load(); } pool.length = 0; };

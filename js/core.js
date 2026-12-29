@@ -57,7 +57,17 @@ export function commit(why) {
   emit(why); save();
 }
 export const resetHistory = () => { layout(); U.a = [snap()]; U.i = 0; };
-export function undo(d) { const i = U.i + d; if (i < 0 || i >= U.a.length) return false; U.i = i; S.p = JSON.parse(U.a[i]); if (S.sel && !find(S.sel)) S.sel = null; emit(); save(); return true; }
+export const history = () => U;
+export function jump(i) { if (i < 0 || i >= U.a.length || i === U.i) return false; U.i = i; S.p = JSON.parse(U.a[i]); if (S.assets.size) for (const k of ['main', 'overlays', 'audios']) S.p[k] = S.p[k].filter(c => S.assets.has(c.asset)); if (S.sel && !find(S.sel)) S.sel = null; emit(); save(); return true; }
+export const undo = d => jump(U.i + d);
+export function loadHistory(h) { layout(); const s = snap(); if (!Array.isArray(h?.a) || !h.a.length) return resetHistory(); U.a = h.a.slice(); U.i = clamp(h.i | 0, 0, U.a.length - 1); if (U.a[U.i] !== s) { U.a.length = U.i + 1; U.a.push(s); U.i++; } }
+const NM = { main: 'مقطع', overlays: 'طبقة', texts: 'نص', d3: 'عنصر 3D', audios: 'صوت', caps: 'كابشن' }, PR = { filter: 'الفلتر', filterA: 'قوة الفلتر', fx: 'المؤثر', fxA: 'قوة المؤثر', motion: 'الحركة', trans: 'الانتقال', vol: 'مستوى الصوت', speed: 'السرعة', adj: 'الألوان', in: 'بداية المقطع', out: 'نهاية المقطع', x: 'المكان', y: 'المكان', scale: 'الحجم', size: 'الحجم', rot: 'الدوران', text: 'النص', font: 'الخط', color: 'اللون', start: 'التوقيت', clean: 'تنقية الصوت', enh: 'وضوح الكلام', asset: 'الصورة أو الصوت', fit: 'الإطار', words: 'الكلمات', opacity: 'الشفافية', fadeIn: 'دخول الصوت', fadeOut: 'خروج الصوت' };
+export function stepName(i) { // وش تغيّر بين خطوة والتي قبلها
+  if (!i) return 'البداية'; const a = JSON.parse(U.a[i - 1]), b = JSON.parse(U.a[i]); if (a.ratio !== b.ratio) return 'مقاس الفيديو ' + b.ratio; if (!a.audios.some(c => c.dub) && b.audios.some(c => c.dub)) return 'دبلجة الفيديو';
+  const ch = lists.filter(k => a[k].length !== b[k].length); if (ch.length) { const k = ch[0], d = b[k].length - a[k].length; if (ch.length > 2) return 'تعديل شامل'; if (k === 'main' && d > 0 && b.main.every(c => a.main.some(x => x.asset === c.asset)) && b.main.length - a.main.length < 3) return 'تقسيم ' + NM[k]; return (d > 0 ? 'إضافة ' : 'حذف ') + NM[k] + (Math.abs(d) > 1 ? ` (${Math.abs(d)})` : ''); }
+  for (const k of lists) { if (a[k].map(c => c.id).join() !== b[k].map(c => c.id).join()) return 'ترتيب ' + NM[k]; const n = b[k].filter((c, q) => JSON.stringify(c) !== JSON.stringify(a[k][q])); for (const c of n) { const o = a[k].find(x => x.id === c.id), p = Object.keys(PR).find(p => JSON.stringify(o[p]) !== JSON.stringify(c[p])); if (p) return `${PR[p]}: ${NM[k]}` + (n.length > 1 ? ` (${n.length})` : ''); } }
+  return JSON.stringify(a.capStyle) !== JSON.stringify(b.capStyle) ? 'شكل الكابشن' : 'تعديل';
+}
 export const canUndo = d => U.i + d >= 0 && U.i + d < U.a.length;
 
 // ---------- IndexedDB ----------
@@ -69,5 +79,5 @@ let dbp; const db = () => dbp ||= new Promise((ok, no) => {
 export async function idb(store, op, ...a) {
   const d = await db(); return new Promise((ok, no) => { const tx = d.transaction(store, op === 'get' || op === 'getAll' ? 'readonly' : 'readwrite'), r = tx.objectStore(store)[op](...a); tx.oncomplete = () => ok(r.result); tx.onerror = tx.onabort = () => no(tx.error); });
 }
-let st; export const save = () => { clearTimeout(st); st = setTimeout(() => idb('kv', 'put', snap(), 'project').catch(() => {}), 500); };
+let st, sh; export const save = () => { clearTimeout(st); st = setTimeout(() => idb('kv', 'put', snap(), 'project').catch(() => {}), 500); clearTimeout(sh); sh = setTimeout(() => { let f = Math.max(0, U.i - 40), z = Math.min(U.a.length, U.i + 15), n = 0; for (let i = z - 1; i >= f; i--) { n += U.a[i].length; if (n > 6e6 && i < U.i) { f = i + 1; break; } } idb('kv', 'put', { a: U.a.slice(f, z), i: U.i - f }, 'history').catch(() => {}); }, 1500); };
 export const saveAsset = a => idb('assets', 'put', { id: a.id, name: a.name, kind: a.kind, blob: a.blob, words: a.words, wordsKey: a.wordsKey, gen: a.gen }, a.id).catch(() => {});
