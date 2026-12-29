@@ -1,6 +1,6 @@
 // ربط Gemini: محادثة تنفّذ المونتاج، وتوليد الصور وتعديلها. المفتاح يبقى في المتصفح ويُرسل إلى Google فقط
 const API = 'https://generativelanguage.googleapis.com/v1beta/', err = (code, message = code, text) => Object.assign(new Error(message), { code, text });
-export const WHY_G = { bad_key: 'مفتاح Gemini غير صحيح.', billing: 'توليد الصور في Gemini يحتاج تفعيل الدفع على مفتاحك من Google AI Studio.', limit: 'وصلت حد Gemini الحالي. انتظر قليلاً ثم جرّب.', blocked: 'Gemini رفض هذا الطلب. غيّر الوصف وجرّب.', no_image: 'Gemini ما رجّع صورة. وضّح الوصف وجرّب.', no_model: 'مفتاحك لا يتيح نموذجاً مناسباً في Gemini.', offline: 'تعذّر الاتصال بـ Gemini. تأكد من الإنترنت.', region: 'Gemini غير متاح لمنطقتك بهذا المفتاح.' };
+export const WHY_G = { bad_key: 'مفتاح Gemini غير صحيح.', billing: 'توليد الصور في Gemini يحتاج تفعيل الدفع على مفتاحك من Google AI Studio.', limit: 'وصلت حد Gemini الحالي. انتظر قليلاً ثم جرّب.', blocked: 'Gemini رفض هذا الطلب. غيّر الوصف وجرّب.', no_audio: 'Gemini ما رجّع صوتاً. جرّب مرة ثانية.', no_image: 'Gemini ما رجّع صورة. وضّح الوصف وجرّب.', no_model: 'مفتاحك لا يتيح نموذجاً مناسباً في Gemini.', offline: 'تعذّر الاتصال بـ Gemini. تأكد من الإنترنت.', region: 'Gemini غير متاح لمنطقتك بهذا المفتاح.' };
 async function call(key, path, body, signal) {
   let r; try { r = await fetch(API + path, { method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': key, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body), signal }); } catch (e) { throw signal?.aborted ? err('cancelled') : err('offline'); }
   const j = await r.json().catch(() => ({})); if (r.ok) return j; const m = j.error?.message || '', st = j.error?.status || '';
@@ -11,6 +11,7 @@ export async function connectGemini(key) {
   const all = []; let tok = ''; do { const j = await call(key, 'models?pageSize=1000' + (tok ? '&pageToken=' + encodeURIComponent(tok) : '')); all.push(...(j.models || [])); tok = j.nextPageToken; } while (tok);
   const gen = all.filter(m => m.supportedGenerationMethods?.includes('generateContent')).map(m => m.name.replace('models/', '')), rank = (l, f) => l.sort((a, b) => f(b) - f(a) || a.length - b.length);
   const imgs = rank(gen.filter(n => /^gemini-.*image/.test(n)), n => ver(n) * 10 + (/flash/.test(n) ? 3 : 0) - (/lite/.test(n) ? 4 : 0) - (/preview/.test(n) ? 1 : 0)), chat = rank(gen.filter(n => /^gemini-[\d.]+-flash/.test(n) && !/image|tts|live|audio|lite|robot|computer|embed/.test(n)), n => ver(n) * 10 - (/preview|exp/.test(n) ? 5 : 0) - (/\d{3}$/.test(n) ? 1 : 0))[0] || gen.find(n => n === 'gemini-flash-latest');
+  const tts = rank(gen.filter(n => /^gemini-.*tts/.test(n)), n => ver(n) * 10 + (/flash/.test(n) ? 3 : 0) - (/lite/.test(n) ? 1 : 0));
   if (!chat && !imgs.length) throw err('no_model');
 
   async function sample(msgs, { tools = [], signal, onText, images } = {}) {
@@ -35,7 +36,12 @@ export async function connectGemini(key) {
       if (!p) throw err(/SAFETY|PROHIBITED|RECITATION/.test(j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason || '') ? 'blocked' : 'no_image'); const b = Uint8Array.from(atob(p.inlineData.data), c => c.charCodeAt(0)); return new Blob([b], { type: p.inlineData.mimeType || 'image/png' });
     } catch (e) { last = e; if (e.code === 'invalid') continue; if (e.code === 'upstream' && /not found/i.test(e.message)) break; throw e; } } throw last;
   }
-  return { sample, caps, image, hasImages: imgs.length > 0, models: { chat, image: imgs[0] } };
+  async function speech(text, { voice, tone, signal } = {}) { // كلام منطوق بصوت Gemini
+    if (!tts.length) throw err('no_model'); let last; for (const model of tts.slice(0, 3)) try { const j = await call(key, `models/${model}:generateContent`, { contents: [{ role: 'user', parts: [{ text: tone ? `${tone}: ${text}` : text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }, signal), p = j.candidates?.[0]?.content?.parts?.find(p => p.inlineData); if (!p) throw err('no_audio');
+      const u = Uint8Array.from(atob(p.inlineData.data), c => c.charCodeAt(0)), mt = p.inlineData.mimeType || '', raw = !(u[0] === 82 && u[1] === 73), sr = raw ? +(mt.match(/rate=(\d+)/)?.[1] || 24000) : new DataView(u.buffer).getUint32(24, true), d = new DataView(u.buffer, raw ? 0 : 44), pcm = new Float32Array(d.byteLength >> 1); for (let i = 0; i < pcm.length; i++) pcm[i] = d.getInt16(i * 2, true) / 32768; return { pcm, sr };
+    } catch (e) { last = e; if (!['upstream', 'invalid', 'no_audio'].includes(e.code)) throw e; } throw last;
+  }
+  return { sample, caps, image, speech, hasVoice: tts.length > 0, label: /3\.1-flash-image/.test(imgs[0]) ? 'Nano Banana 2' : /pro-image/.test(imgs[0]) ? 'Nano Banana Pro' : /image/.test(imgs[0] || '') ? 'Nano Banana' : '', hasImages: imgs.length > 0, models: { chat, image: imgs[0] } };
 }
 const blobPart = async b => { if (typeof b === 'string') return { inlineData: { mimeType: b.slice(5, b.indexOf(';')), data: b.slice(b.indexOf(',') + 1) } }; const u = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); }); return { inlineData: { mimeType: b.type || 'image/jpeg', data: u.slice(u.indexOf(',') + 1) } }; };
 export const STYLES = { anime: ['أنمي حديث', 'modern high-budget TV anime key visual, clean confident ink lines, cel shading with crisp two-tone shadows, painterly detailed background, cinematic light'], film: ['واقعي سينمائي', 'photorealistic cinematic film still, natural light, shallow depth of field, real materials and skin'], movie: ['فيلم أنمي', 'theatrical anime film frame, luminous sky, rich hand-painted background, delicate light and atmosphere'], manga: ['مانجا', 'black and white manga panel, expressive inking, screentone shading'], d3: ['3D', 'stylised 3D animated feature film render, soft global illumination'] };

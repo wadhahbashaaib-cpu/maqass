@@ -6,7 +6,8 @@ export const FILTERS = {
   cinema: ['سينما', { c: .15, s: -.08, shd: [-.05, .02, .09], hi: [.08, .03, -.06] }], sunset: ['غروب', { t: .3, s: .2, shd: [.06, -.02, .06], hi: [.1, .02, -.08] }],
   bw: ['أبيض وأسود', { s: -1, c: .15 }], noir: ['نوار', { s: -1, c: .42, b: -.05, v: .5 }], retro: ['قديم', { s: -.25, f: .16, t: .25, shd: [.05, .01, .04] }],
   fade: ['باهت', { f: .22, s: -.18, c: -.05 }], desert: ['صحراء', { t: .28, s: -.1, c: .1, hi: [.08, .05, -.05] }], night: ['ليلي', { b: -.1, t: -.3, c: .16, shd: [-.03, 0, .1] }],
-  clean: ['نقي', { b: .07, c: .05, s: .08 }], rose: ['وردي', { hi: [.1, -.01, .05], shd: [.04, 0, .03], b: .03 }]
+  clean: ['نقي', { b: .07, c: .05, s: .08 }], rose: ['وردي', { hi: [.1, -.01, .05], shd: [.04, 0, .03], b: .03 }],
+  teal: ['هوليوود', { c: .08, s: -.06, shd: [-.04, .018, .06], hi: [.05, .02, -.04], v: .25 }], gold: ['ذهبي فاخر', { c: .14, s: -.05, t: .14, shd: [.02, 0, .03], hi: [.13, .07, -.07], v: .25 }], filmic: ['خام سينمائي', { c: .06, s: -.14, f: .1, shd: [0, .02, .05], hi: [.05, .03, -.02], v: .2 }], moody: ['درامي داكن', { b: -.09, c: .26, s: -.22, shd: [-.03, .01, .06], hi: [.05, .02, -.03], v: .5 }]
 };
 export const FX = {
   none: 'بدون', zoomin: 'نبضة تقريب', shake: 'اهتزاز', rgb: 'انفصال ألوان', glitch: 'تشويش رقمي', vhs: 'شريط VHS', film: 'فيلم قديم', blur: 'ضبابي',
@@ -14,7 +15,7 @@ export const FX = {
 };
 export const TRANS = {
   fade: 'تلاشي', black: 'عبر الأسود', white: 'وميض أبيض', push: 'دفع', slide: 'انزلاق', up: 'للأعلى', zoom: 'تقريب', whip: 'حركة خاطفة', circle: 'دائرة', wipe: 'مسح',
-  glitch: 'تشويش', spin: 'دوران', blinds: 'ستائر', pixel: 'بكسل', burn: 'احتراق', luma: 'ذوبان', cube: 'مكعب 3D', flip3: 'قلب 3D', door: 'أبواب 3D', fold: 'طيّ 3D'
+  glitch: 'تشويش', spin: 'دوران', blinds: 'ستائر', pixel: 'بكسل', burn: 'احتراق', luma: 'ذوبان', cube: 'مكعب 3D', flip3: 'قلب 3D', door: 'أبواب 3D', fold: 'طيّ 3D', focus: 'ضبط العدسة', light: 'تسرّب ضوء سينمائي', dolly: 'اندفاع الكاميرا'
 };
 const FXK = Object.keys(FX), TRK = Object.keys(TRANS);
 
@@ -100,6 +101,10 @@ void main(){vec2 u=v;float e=t*t*(3.-2.*t),x=e*e*(3.-2.*e);vec2 c=vec2(.5);
  else if(M<12.5){float f=fract(u.x*9.);o=f<e*1.001?b(u):a(u);}
  else if(M<13.5){float f=1.-abs(t*2.-1.),s=max(.0015,.09*f);vec2 z=vec2(s/Q,s),q=f>.02?(floor(u/z)+.5)*z:u;o=mix(a(q),b(q),smoothstep(.4,.6,t));}
  else if(M<14.5){float n=N(u*vec2(Q,1.)*5.)*.7+N(u*vec2(Q,1.)*17.)*.3,d=n-e*1.2+.1;o=mix(b(u),a(u),smoothstep(0.,.03,d));o.rgb+=vec3(1.,.42,.08)*smoothstep(.09,0.,abs(d-.03))*step(.001,t)*step(t,.999);}
+ else if(M>19.5){float f=sin(t*3.14159);o=vec4(0);
+  if(M<20.5){float r=.05*f*f;for(int i=0;i<28;i++){float g=float(i)*2.39996,d=sqrt((float(i)+.5)/28.);vec2 q=mir(u+vec2(cos(g)/Q,sin(g))*d*r);vec4 s=mix(a(q),b(q),e);float w=1.+pow(dot(s.rgb,vec3(.333)),4.)*5.*f;o+=vec4(s.rgb*w,w);}o/=o.a;}
+  else if(M<21.5){vec4 s=mix(a(u),b(u),smoothstep(.3,.7,t));float d=u.x*.85+u.y*.3+N(u*2.3+t)*.35,k=exp(-pow((d-mix(-.5,1.8,t))*2.4,2.));vec3 l=vec3(1.,.5,.16)*k*1.25+vec3(1.,.22,.12)*pow(k,3.)*.5+vec3(1.,.85,.6)*pow(k,6.);o=vec4(1.-(1.-s.rgb)*(1.-min(l,1.)),1.);}
+  else{float z=t<.5?e*1.5:(e-1.)*.55;for(int i=0;i<20;i++){float j=(float(i)+H(u*917.+t))/20.;vec2 q=mir((u-c)/(1.+z+.3*f*(j-.5))+c);o+=mix(a(q),b(q),smoothstep(.42,.58,t));}o/=20.;}}
  else if(M>15.5){vec2 q=(u-c)*vec2(Q,1.);o=vec4(0);
   if(M<16.5){float z=sin(e*3.14159)*.5,f1=-e*1.5708,f2=f1+1.5708,h=Q*.5;vec3 r2=pl(q,vec3(h*sin(f2),0.,h-h*cos(f2)+z),vec3(cos(f2),0.,sin(f2)),vec3(0,1,0)),r1=pl(q,vec3(h*sin(f1),0.,h-h*cos(f1)+z),vec3(cos(f1),0.,sin(f1)),vec3(0,1,0));if(r1.z>0.)o=a(r1.xy)*(.45+.55*cos(f1));if(r2.z>0.)o=b(r2.xy)*(.45+.55*cos(f2));}
   else if(M<17.5){float g=e*3.14159,z=sin(g)*.6,f=t<.5||g<1.5708?g:g-3.14159;vec3 r=pl(q,vec3(0,0,z),vec3(cos(f),0.,sin(f)),vec3(0,1,0));if(r.z>0.)o=(g<1.5708?a(r.xy):b(r.xy))*(.35+.65*abs(cos(g)));}
@@ -140,7 +145,7 @@ export class Renderer {
     const w = src?.w || 16, h = src?.h || 9, d = cdur(c), lt = clamp(t - c.start, 0, d), q = d ? lt / d : 0;
     let s = base ? (c.fit === 'cover' ? Math.max(W / w, Hh / h) : Math.min(W / w, Hh / h)) : Math.min(W / w, Hh / h) * .5; s *= c.scale;
     let x = c.x, y = c.y, o = c.opacity, r = c.rot * Math.PI / 180; const k = q * q * (3 - 2 * q);
-    if (c.motion === 'in') s *= 1 + .18 * k; else if (c.motion === 'out') s *= 1.18 - .18 * k; else if (c.motion === 'left') { s *= 1.14; x += .06 - .12 * q; } else if (c.motion === 'right') { s *= 1.14; x += -.06 + .12 * q; }
+    if (c.motion === 'in') s *= 1 + .18 * k; else if (c.motion === 'out') s *= 1.18 - .18 * k; else if (c.motion === 'left') { s *= 1.14; x += .06 - .12 * q; } else if (c.motion === 'push') { const e = 1 - (1 - q) ** 3; s *= 1.02 + .2 * e; r += .012 * e; } else if (c.motion === 'hand') { const n = f => Math.sin(lt * f) + Math.sin(lt * f * 1.73 + 1.3) * .6 + Math.sin(lt * f * 2.9 + 4) * .25; s *= 1.07 + .03 * k; x += n(1.1) * .0065; y += n(1.37) * .0058; r += n(.83) * .0045; } else if (c.motion === 'crane') { s *= 1.18 - .06 * k; y += .07 - .13 * k; } else if (c.motion === 'right') { s *= 1.14; x += -.06 + .12 * q; }
     if (!base) { const a = Math.min(1, lt / .3, (d - lt) / .25), z = 1 - (1 - a) ** 3; if (c.motion === 'pop') { s *= .4 + .6 * z; o *= z; } else if (c.motion === 'fade') o *= a; else if (c.motion === 'rise') { y += (1 - z) * .2; o *= z; } }
     let ax = (c.rx || 0) * Math.PI / 180, ay = (c.ry || 0) * Math.PI / 180; const en = 1 - (1 - Math.min(1, lt / .7)) ** 3; if (c.motion === 'flip3') { ay += (1 - en) * -1.45; } else if (c.motion === 'swing3') ay += Math.sin(lt * 1.6) * .38; else if (c.motion === 'tilt3') { ax += .5 * (1 - k); s *= 1 + .1 * k; } else if (c.motion === 'fly3') { ax += (1 - en) * 1.2; y += (1 - en) * .6; }
     g.uniform2f(u.TL, ax, ay); const full = !ax && !ay && !r && !c.chroma && c.fx === 'none' && w * s / 2 - Math.abs(x * W) >= W / 2 - .5 && h * s / 2 - Math.abs(y * Hh) >= Hh / 2 - .5;
