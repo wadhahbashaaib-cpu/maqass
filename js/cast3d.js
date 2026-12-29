@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMMetaLoaderPlugin, VRMUtils } from '../vendor/three/three-vrm.min.js';
-import { S, PRO, clamp, lerp } from './core.js';
+import { S, PRO, TIER, clamp, lerp } from './core.js';
 import { getSet, SETS } from './sets3d.js';
 export { SETS };
 
@@ -89,7 +89,7 @@ let pp; function ink(v) {
     h=mix(h,h*h*.35+vec3(.012,.008,.02),l*.82);gl_FragColor=vec4(h,1.);
     #include <colorspace_fragment>
     }` })); q.frustumCulled = false; pp = { u, s: new THREE.Scene().add(q), rt: null }; }
-  if (!pp.rt || pp.rt.width !== v.W || pp.rt.height !== v.H) { pp.rt?.depthTexture.dispose(); pp.rt?.dispose(); const dt = new THREE.DepthTexture(v.W, v.H, THREE.FloatType); pp.rt = new THREE.WebGLRenderTarget(v.W, v.H, { type: THREE.HalfFloatType, samples: PRO ? 4 : 2, depthTexture: dt }); }
+  if (!pp.rt || pp.rt.width !== v.W || pp.rt.height !== v.H) { pp.rt?.depthTexture.dispose(); pp.rt?.dispose(); const dt = new THREE.DepthTexture(v.W, v.H, THREE.FloatType); pp.rt = new THREE.WebGLRenderTarget(v.W, v.H, { type: THREE.HalfFloatType, samples: TIER.id === 'max' ? 8 : PRO ? 4 : 2, depthTexture: dt }); }
   const nr = cam.near; cam.near = .7; cam.updateProjectionMatrix(); R.setRenderTarget(pp.rt); R.clear(); R.render(scene, cam); R.setRenderTarget(null); cam.near = nr; cam.updateProjectionMatrix(); const u = pp.u; u.c.value = pp.rt.texture; u.d.value = pp.rt.depthTexture; u.r.value.set(v.W, v.H); u.n.value = .7; u.f.value = cam.far; u.w.value = Math.max(.75, Math.min(v.W, v.H) / 900); R.render(pp.s, cam);
 }
 export const loadSets = () => init();

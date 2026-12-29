@@ -1,5 +1,6 @@
 // الذكاء: تفريغ الكلام، الكابشن، حذف الصمت والكلمات الزائدة
-import { S, uid, cdur, clamp, idb, saveAsset, layout } from './core.js';
+import { toLocal, S, uid, cdur, clamp, idb, saveAsset, layout } from './core.js';
+import { trim } from './key.js';
 import { ENV, audioOf, mono16k } from './media.js';
 import { cleanWord } from './text.js';
 
@@ -118,14 +119,14 @@ export function findFillers(list) {
 }
 
 // ---------- تطبيق القص مع إزاحة بقية المسارات ----------
-export const savedTime = ranges => { let t = 0; for (const c of S.p.main) for (const [s, e] of merged(ranges, c)) t += (e - s) / c.speed; return t; };
+export const savedTime = ranges => { let t = 0; for (const c of S.p.main) for (const [s, e] of merged(ranges, c)) t += toLocal(c, e) - toLocal(c, s); return t; };
 function merged(ranges, c) { const r = ranges.filter(x => x.asset === c.asset && (!x.clip || x.clip === c.id) && x.e > c.in && x.s < c.out).map(x => [Math.max(x.s, c.in), Math.min(x.e, c.out)]).sort((a, b) => a[0] - b[0]), o = []; for (const x of r) { const l = o.at(-1); if (l && x[0] <= l[1] + .06) l[1] = Math.max(l[1], x[1]); else o.push([...x]); } return o; }
 export function applyCuts(ranges) {
   layout(); const removed = [], out = [];
   for (const c of S.p.main) {
     const cuts = merged(ranges, c); if (!cuts.length || S.assets.get(c.asset)?.kind === 'image') { out.push(c); continue; }
-    const keep = []; let t = c.in; for (const [s, e] of cuts) { if (s - t > .06) keep.push([t, s]); removed.push([c.start + (s - c.in) / c.speed, (e - s) / c.speed]); t = e; } if (c.out - t > .06) keep.push([t, c.out]);
-    keep.forEach(([s, e], i) => out.push({ ...structuredClone(c), id: i ? uid() : c.id, in: s, out: e, trans: i === keep.length - 1 ? c.trans : null, fadeIn: i ? 0 : c.fadeIn, fadeOut: i === keep.length - 1 ? c.fadeOut : 0, motion: keep.length > 1 ? 'none' : c.motion }));
+    const keep = []; let t = c.in; for (const [s, e] of cuts) { if (s - t > .06) keep.push([t, s]); removed.push([c.start + toLocal(c, s), toLocal(c, e) - toLocal(c, s)]); t = e; } if (c.out - t > .06) keep.push([t, c.out]);
+    keep.forEach(([s, e], i) => { const n = structuredClone(c); trim(n, s, e); out.push({ ...n, id: i ? uid() : c.id, trans: i === keep.length - 1 ? c.trans : null, fadeIn: i ? 0 : c.fadeIn, fadeOut: i === keep.length - 1 ? c.fadeOut : 0, motion: keep.length > 1 ? 'none' : c.motion }); });
   }
   if (!out.length) return false; const map = t => { let d = 0; for (const [s, l] of removed) if (s < t) d += Math.min(l, t - s); return t - d; };
   for (const k of ['overlays', 'texts', 'd3', 'audios']) for (const c of S.p[k]) if (c.role !== 'music') c.start = Math.max(0, map(c.start)); S.t = map(S.t); S.p.main = out; return true;

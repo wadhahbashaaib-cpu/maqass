@@ -4,6 +4,7 @@ import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { RoomEnvironment } from '../vendor/three/environments/RoomEnvironment.js';
 import { clone as cloneSkinned } from '../vendor/three/utils/SkeletonUtils.js';
 import { S, clamp } from './core.js';
+import { at as posed } from './key.js';
 import { FONTS, loadFont } from './text.js';
 
 let shared = null; const CAM = 10, FOV = 30, VIEW = 2 * CAM * Math.tan(FOV * Math.PI / 360); // ارتفاع المشهد بالوحدات عند z=0
@@ -65,7 +66,7 @@ export class Stage3D {
   drop(id) { const e = this.items.get(id); if (!e) return; this.sc.remove(e.g); e.g.traverse(o => { if (o.isMesh && o.geometry.type === 'ExtrudeGeometry') o.geometry.dispose(); }); this.items.delete(id); }
   // كل الحركة دالة في الزمن فقط، فتتطابق المعاينة مع التصدير إطاراً بإطار
   draw(list, t, W, H) {
-    this.size(W, H); const act = list.filter(o => t >= o.start && t < o.start + o.dur); for (const e of this.items.values()) e.g.visible = false; for (const id of this.items.keys()) if (!list.some(o => o.id === id)) this.drop(id); if (!act.length) return false;
+    this.size(W, H); const act = list.filter(o => t >= o.start && t < o.start + o.dur).map(o => posed(o, t)); for (const e of this.items.values()) e.g.visible = false; for (const id of this.items.keys()) if (!list.some(o => o.id === id)) this.drop(id); if (!act.length) return false;
     const out3 = x => 1 - (1 - x) ** 3, back = x => 1 + 2.7 * (x - 1) ** 3 + 1.7 * (x - 1) ** 2, bnc = x => { const n = 7.5625, d = 2.75; return x < 1 / d ? n * x * x : x < 2 / d ? n * (x -= 1.5 / d) * x + .75 : x < 2.5 / d ? n * (x -= 2.25 / d) * x + .9375 : n * (x -= 2.625 / d) * x + .984375; }, vw = VIEW * W / H, unit = Math.min(1, W / H) * VIEW / 5, R = Math.PI / 180;
     for (const o of act) {
       const e = this.build(o), g = e.g, n = e.inner, l = t - o.start, a = l * o.speed; g.visible = true; let s = unit * o.scale, x = o.x * vw, y = -o.y * VIEW, z = 0, rx = 0, ry = 0, rz = 0; if (o.kind === 'text' && e.box) s *= Math.min(1.6, 4.2 / Math.max(1, e.box.x));

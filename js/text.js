@@ -1,5 +1,6 @@
 // رسم النصوص والكابشن كلمةً كلمة مع تشكيل الحروف العربية ودعم اتجاه RTL
-import { S, clamp, cdur, lerp } from './core.js';
+import { toLocal, S, clamp, cdur, lerp } from './core.js';
+import { at as posed } from './key.js';
 
 export const FONTS = { Cairo: 800, Tajawal: 800, Almarai: 800, Changa: 700, 'Readex Pro': 700, 'El Messiri': 700, Lalezar: 400, Rakkas: 400, Marhey: 700, 'Baloo Bhaijaan 2': 800, 'Reem Kufi': 700, 'Aref Ruqaa': 700, Amiri: 700, Mirza: 700, Alexandria: 800, Zain: 800, Beiruti: 800, Kufam: 800, Rubik: 800, Lemonada: 700, 'Noto Kufi Arabic': 800, Blaka: 400, Handjet: 700 };
 export const MODES = { none: 'ثابت', box: 'صندوق متحرك', karaoke: 'تلوين الكلمة', fill: 'تعبئة كاريوكي', pop: 'ظهور قافز', one: 'كلمة واحدة', rise: 'صعود', bounce: 'قفز الكلمة', glow: 'توهج', type: 'آلة كاتبة', wave: 'موجة', zoomw: 'تكبير الكلمة' };
@@ -100,7 +101,7 @@ export function placedCaptions() {
     const l = by.get(c.asset); if (!l) continue; const end = c.start + cdur(c);
     for (const k of l) for (const w of k.words) {
       const m = (w.s + w.e) / 2; if (m < c.in || m >= c.out) continue;
-      const s = c.start + (Math.max(w.s, c.in) - c.in) / c.speed, e = Math.min(end, c.start + (w.e - c.in) / c.speed);
+      const s = c.start + toLocal(c, Math.max(w.s, c.in)), e = Math.min(end, c.start + toLocal(c, w.e));
       const g = out.findLast(x => x.id === k.id), n = { w: w.w, s, e }; if (g && s - g.e < 1.2 && s >= g.s) { g.words.push(n); g.e = e; } else out.push({ id: k.id, s, e, words: [n] });
     }
   }
@@ -115,7 +116,7 @@ export const boxes = new Map();
 export function drawTexts(c, W, H, t) {
   const { p } = S; c.clearRect(0, 0, W, H); boxes.clear(); let any = false;
   if (p.capStyle.on) { const g = captions().findLast(x => t >= x.s && t < x.show); if (g) { any = true; const ws = g.words.map(w => ({ ...w, w: p.capStyle.noPunct ? cleanWord(w.w) : w.w, s: w.s - g.s, e: w.e - g.s })).filter(w => w.w); if (ws.length) boxes.set('caps', paint(c, ws, p.capStyle, t - g.s, 1e6, W, H, 'none', 'none')); } }
-  for (const o of p.texts) if (t >= o.start && t < o.start + o.dur) { const w = textWords(o); if (!w.length) continue; any = true; boxes.set(o.id, paint(c, w, o, t - o.start, o.dur, W, H, o.inA, o.outA)); }
+  for (const o0 of p.texts) if (t >= o0.start && t < o0.start + o0.dur) { const o = posed(o0, t); const w = textWords(o); if (!w.length) continue; any = true; boxes.set(o.id, paint(c, w, o, t - o.start, o.dur, W, H, o.inA, o.outA)); }
   return any;
 }
 // معاينة مصغّرة لقوالب الكابشن

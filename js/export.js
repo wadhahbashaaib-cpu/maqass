@@ -1,8 +1,9 @@
 // التصدير: كل إطار يُركَّب بدقته الكاملة ثم يُرمَّز محلياً، بلا رفع وبلا علامة مائية
 import * as MB from 'mediabunny';
-import { S, size, cdur, layout } from './core.js';
+import { toSrc, S, size, cdur, layout } from './core.js';
 import { AC, openInput, seek, sceneSource } from './media.js';
 import { Renderer } from './gl.js';
+import { readyLuts } from './grade.js';
 import { drawTexts, loadFonts } from './text.js';
 import { mixdown, schedule, prepareAudio } from './audio.js';
 
@@ -12,7 +13,7 @@ export const bitrate = (w, h, fps, q) => Math.round(w * h * Math.min(fps, 40) * 
 // إطارات متتابعة لمقطع واحد: فك دقيق عبر WebCodecs مع بديل عبر عنصر الفيديو
 async function frames(c, fps, n0, n1, maxSide) {
   const a = S.assets.get(c.asset); if (a.kind === 'image') return { next: async () => ({ src: a.img, w: a.w, h: a.h, still: true }), close() {} };
-  const time = n => Math.min(c.out - .001, Math.max(c.in, c.in + (n / fps - c.start) * c.speed)), k = Math.min(1, maxSide / Math.max(a.w, a.h));
+  const time = n => Math.min(c.out - .001, Math.max(c.in, toSrc(c, n / fps - c.start))), k = Math.min(1, maxSide / Math.max(a.w, a.h));
   if (a.kind === 'scene') { let n = n0; return { next: async () => sceneSource('x' + c.id, a, time(n++), Math.min(a.w, a.h) * k), close() {} }; }
   if (a.wc) {
     const inp = openInput(a.blob), sink = new MB.CanvasSink(await inp.getPrimaryVideoTrack(), { width: Math.round(a.w * k), height: Math.round(a.h * k), fit: 'fill', poolSize: 2 });
@@ -32,7 +33,7 @@ async function diskFile(bytes) {
 }
 export async function exportVideo({ short, fps, quality }, prog, signal) {
   layout(); const [W, H] = size(S.p.ratio, short), total = Math.max(1, Math.round(S.dur * fps)), br = bitrate(W, H, fps, quality);
-  prog('تجهيز الصوت والخطوط…', 0); await loadFonts(S.p); let D3 = null; if (S.p.d3.length) { const m = await import('./three-d.js'); await m.prepare3D(); D3 = new m.Stage3D(); }
+  prog('تجهيز الصوت والخطوط…', 0); await loadFonts(S.p); await readyLuts(S.p); let D3 = null; if (S.p.d3.length) { const m = await import('./three-d.js'); await m.prepare3D(); D3 = new m.Stage3D(); }
   if (typeof VideoEncoder === 'undefined') return record(W, H, fps, br, prog, signal, D3);
   const codec = await MB.getFirstEncodableVideoCodec(['avc', 'hevc', 'vp9', 'av1'], { width: W, height: H, bitrate: br }); if (!codec) throw new Error('جهازك لا يستطيع الترميز بهذه الدقة، جرّب دقة أقل');
   if (!await MB.canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 48000, bitrate: 192000 })) try { (await import('../vendor/mediabunny-aac-encoder.min.mjs')).registerAacEncoder(); } catch { }

@@ -1,16 +1,17 @@
 // المزج الصوتي: نفس الرسم البياني للمعاينة الحية والتصدير
-import { S, clamp, cdur, uid } from './core.js';
+import { toSrc, S, clamp, cdur, uid } from './core.js';
+import { kTime, val } from './key.js';
 import { AC, ENV, audioOf } from './media.js';
 
 // ---------- تغيير السرعة مع ثبات طبقة الصوت (WSOLA) ----------
 const cache = new Map();
 function stretched(a, c) {
-  const B0 = c.clean && a.clean || a.buf, k = [a.id, c.clean && a.clean ? 1 : 0, c.in.toFixed(3), c.out.toFixed(3), c.speed].join('|'); if (cache.has(k)) return cache.get(k);
-  const b = B0, sr = b.sampleRate, i0 = Math.floor(c.in * sr), i1 = Math.min(b.length, Math.floor(c.out * sr)), n = Math.max(1, Math.floor((i1 - i0) / c.speed)), out = AC.createBuffer(b.numberOfChannels, n, sr);
+  const B0 = c.clean && a.clean || a.buf, k = [a.id, c.clean && a.clean ? 1 : 0, c.in.toFixed(3), c.out.toFixed(3), c.speed, c.ramp ? JSON.stringify(c.ramp) : ''].join('|'); if (cache.has(k)) return cache.get(k);
+  const b = B0, sr = b.sampleRate, i0 = Math.floor(c.in * sr), i1 = Math.min(b.length, Math.floor(c.out * sr)), n = Math.max(1, Math.floor(cdur(c) * sr)), out = AC.createBuffer(b.numberOfChannels, n, sr);
   const F = Math.floor(sr * .04), hs = F >> 1, R = Math.floor(sr * .012), src = [...Array(b.numberOfChannels)].map((_, i) => b.getChannelData(i).subarray(i0, i1)), dst = src.map((_, i) => out.getChannelData(i)), x = src[0], win = Float32Array.from({ length: F }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / F));
   let prev = 0;
   for (let o = 0; o < n; o += hs) {
-    const want = Math.floor(o * c.speed); let best = want;
+    const want = Math.max(0, Math.floor((toSrc(c, (o + hs) / sr) - c.in) * sr) - hs); let best = want; // نطابق وسط النافذة، فيبقى الصوت مع الصورة حتى في البطيء
     if (o) { const ref = prev + hs; let bs = -Infinity; for (let d = -R; d <= R; d += 6) { const q = want + d; if (q < 0 || q + hs >= x.length || ref + hs >= x.length) continue; let s = 0; for (let j = 0; j < hs; j += 8) s += x[q + j] * x[ref + j]; if (s > bs) { bs = s; best = q; } } }
     prev = best; for (let ch = 0; ch < src.length; ch++) for (let j = 0; j < F && o + j < n; j++) dst[ch][o + j] += (src[ch][best + j] || 0) * (o === 0 && j < hs ? 1 : win[j]);
   }
@@ -23,7 +24,7 @@ export const stretch = (buf, speed) => stretched({ id: uid(), buf }, { in: 0, ou
 const STEP = .04;
 function speechMap() {
   const n = Math.ceil(S.dur / STEP) + 2, m = new Float32Array(n);
-  for (const c of [...S.p.main, ...S.p.audios.filter(x => x.role === 'voice')]) { const e = S.assets.get(c.asset)?.env; if (!e || !c.vol) continue; for (let i = Math.floor(c.start / STEP), z = (c.start + cdur(c)) / STEP; i < z && i < n; i++) if (e[Math.floor((c.in + (i * STEP - c.start) * c.speed) / ENV)] > .02) m[i] = 1; }
+  for (const c of [...S.p.main, ...S.p.audios.filter(x => x.role === 'voice')]) { const e = S.assets.get(c.asset)?.env; if (!e || !c.vol) continue; for (let i = Math.floor(c.start / STEP), z = (c.start + cdur(c)) / STEP; i < z && i < n; i++) if (e[Math.floor(toSrc(c, i * STEP - c.start) / ENV)] > .02) m[i] = 1; }
   let h = 0; for (let i = n - 1; i >= 0; i--) { h = m[i] ? 8 : h - 1; if (h > 0) m[i] = 1; } h = 0; for (let i = 0; i < n; i++) { h = m[i] ? 14 : h - 1; if (h > 0) m[i] = 1; }
   let v = 0; for (let i = 0; i < n; i++) m[i] = v += (m[i] - v) * .22; return m;
 }
@@ -37,15 +38,16 @@ export function schedule(ctx, dest, from, at, only) {
   bus.threshold.value = -3; bus.knee.value = 3; bus.ratio.value = 12; bus.attack.value = .003; bus.release.value = .12; { const g = ctx.createGain(); g.gain.value = .9; bus.connect(g); g.connect(dest); }
   const { main } = S.p;
   const add = (c, xin, xout) => {
-    const a = S.assets.get(c.asset), d = cdur(c); if (!a?.buf || c.vol <= 0) return; const s0 = Math.max(from, c.start), end = Math.min(c.start + d, S.dur || 1e9); if (end - s0 < .005) return;
-    const src = ctx.createBufferSource(), lt = s0 - c.start, len = end - s0; src.buffer = c.speed === 1 ? c.clean && a.clean || a.buf : stretched(a, c);
-    const off = c.speed === 1 ? c.in + lt : lt, g = ctx.createGain(), when = at + s0 - from, fi = Math.max(c.fadeIn, xin, .004), fo = Math.max(c.fadeOut, xout, .004);
+    const a = S.assets.get(c.asset), d = cdur(c); if (!a?.buf || c.vol <= 0 && !c.kf?.vol) return; const s0 = Math.max(from, c.start), end = Math.min(c.start + d, S.dur || 1e9); if (end - s0 < .005) return;
+    const src = ctx.createBufferSource(), lt = s0 - c.start, len = end - s0; let raw; src.buffer = (raw = c.speed === 1 && !c.ramp) ? c.clean && a.clean || a.buf : stretched(a, c);
+    const off = raw ? c.in + lt : lt, g = ctx.createGain(), when = at + s0 - from, fi = Math.max(c.fadeIn, xin, .004), fo = Math.max(c.fadeOut, xout, .004);
     // منحنى الصوت: التلاشي + تقاطع الانتقال + الخفض التلقائي
     const n = Math.max(2, Math.ceil(len / .01) + 1), cv = new Float32Array(Math.min(n, 60000)), md = c.role === 'music' && duck;
-    for (let i = 0; i < cv.length; i++) { const x = lt + len * i / (cv.length - 1); let v = c.vol * Math.sin(Math.PI / 2 * clamp(Math.min(x / fi, (d - x) / fo), 0, 1)); if (md) v *= 1 - .72 * (duck[Math.floor((c.start + x) / STEP)] || 0); cv[i] = v; }
+    for (let i = 0; i < cv.length; i++) { const x = lt + len * i / (cv.length - 1); const T = c.start + x; let v = (c.kf?.vol ? Math.max(0, val(c.kf.vol, kTime(c, T))) : c.vol) * Math.sin(Math.PI / 2 * clamp(Math.min(x / fi, (d - x) / fo), 0, 1)); if (md) v *= 1 - .72 * (duck[Math.floor((c.start + x) / STEP)] || 0); cv[i] = v; }
     g.gain.value = 0; g.gain.setValueCurveAtTime(cv, when, len);
     let tail = src; if (c.enh) { const f = (type, fr, q, gn) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = fr; b.Q.value = q; if (gn) b.gain.value = gn; tail.connect(b); tail = b; }; f('highpass', 85, .7); f('peaking', 300, 1, -2.5); f('peaking', 3200, .9, 4); f('highshelf', 9000, .7, 1.5); const k = ctx.createDynamicsCompressor(); k.threshold.value = -26; k.ratio.value = 3.5; const mk = ctx.createGain(); mk.gain.value = 1.25; tail.connect(k); k.connect(mk); tail = mk; }
-    tail.connect(g); g.connect(bus); src.start(when, off, len + .01); nodes.push(src);
+    if (c.eq?.some(v => v)) [['lowshelf', 180, .7], ['peaking', 1100, .8], ['highshelf', 5200, .7]].forEach(([ty, fr, q], i) => { const b = ctx.createBiquadFilter(); b.type = ty; b.frequency.value = fr; b.Q.value = q; b.gain.value = c.eq[i]; tail.connect(b); tail = b; });
+    tail.connect(g); if (c.pan || c.kf?.pan) { const pn = ctx.createStereoPanner(); if (c.kf?.pan) { const m = Math.max(2, Math.min(4000, Math.ceil(len / .02))), pv = new Float32Array(m); for (let i = 0; i < m; i++) pv[i] = clamp(val(c.kf.pan, kTime(c, s0 + len * i / (m - 1))), -1, 1); pn.pan.setValueCurveAtTime(pv, when, len); } else pn.pan.value = c.pan; g.connect(pn); pn.connect(bus); } else g.connect(bus); src.start(when, off, len + .01); nodes.push(src);
   };
   main.forEach((c, i) => add(c, i ? main[i - 1].td : 0, c.td)); if (!only) S.p.overlays.forEach(c => add(c, 0, 0)); if (!only) S.p.audios.forEach(c => add(c, 0, 0));
   return () => { for (const n of nodes) try { n.stop(); n.disconnect(); } catch { } bus.disconnect(); };

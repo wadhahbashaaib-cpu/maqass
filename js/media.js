@@ -1,7 +1,8 @@
 // استيراد الملفات، فك الصوت، الصور المصغّرة، ومشغّل المعاينة
 import { near, warm, clearScrub } from './scrub.js';
 import * as MB from 'mediabunny';
-import { PRO, S, uid, clamp, cdur, saveAsset, emit } from './core.js';
+import { toSrc, TIER, S, uid, clamp, cdur, saveAsset, emit } from './core.js';
+import { rate } from './key.js';
 
 export const AC = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, w | 0), height: Math.max(1, h | 0) });
@@ -114,19 +115,19 @@ export function syncVideos(t, playing) {
   const busy = new Set([...act, ...soon].map(c => c.id));
   for (const p of pool) if (!busy.has(p.clip) && !p.v.paused) p.v.pause();
   for (const c of act) {
-    const { v } = take(c, S.assets.get(c.asset), busy), to = c.in + (t - c.start) * c.speed, d = to - v.currentTime;
+    const { v } = take(c, S.assets.get(c.asset), busy), to = toSrc(c, t - c.start), d = to - v.currentTime;
     if (playing) {
       if (v.paused) { if (Math.abs(d) > .06) v.currentTime = to; v.play().catch(() => {}); }
       else if (Math.abs(d) > .35 && !v.seeking) v.currentTime = to + .05;
-      v.playbackRate = clamp(c.speed * (Math.abs(d) > .03 ? 1 + clamp(d * 1.5, -.25, .25) : 1), .0625, 16);
+      v.playbackRate = clamp(rate(c, t - c.start) * (Math.abs(d) > .03 ? 1 + clamp(d * 1.5, -.25, .25) : 1), .0625, 16);
     } else { if (!v.paused) v.pause(); if (Math.abs(d) > .008 && !v.seeking) v.currentTime = to; else if (Math.abs(d) > .008 && !v.again) { v.again = true; v.addEventListener('seeked', () => { v.again = false; syncVideos(S.t, S.playing); }, { once: true }); } }
   }
   for (const c of soon) { const { v } = take(c, S.assets.get(c.asset), busy); if (!v.paused) v.pause(); if (Math.abs(v.currentTime - c.in) > .03 && !v.seeking) v.currentTime = c.in; }
 }
 export function previewSource(c) {
   const a = S.assets.get(c.asset); if (!a) return null; if (a.kind === 'image') return { src: a.img, w: a.w, h: a.h, still: true };
-  if (a.kind === 'scene') return sceneSource(c.id, a, clamp(c.in + (S.t - c.start) * c.speed, c.in, c.out - .001), S.playing ? (PRO ? 720 : 480) : PRO ? 1080 : 720);
-  const e = pool.find(p => p.clip === c.id), at = c.in + (S.t - c.start) * c.speed; if (!S.playing) { warm(a, at, openInput, redraw); if (!e || e.v.readyState < 2 || e.v.seeking || Math.abs(e.v.currentTime - at) > .1) { const f = near(a, at); if (f) return { src: f.b, w: a.w, h: a.h, stamp: f.t }; } }
+  if (a.kind === 'scene') return sceneSource(c.id, a, clamp(toSrc(c, S.t - c.start), c.in, c.out - .001), S.playing ? (Math.min(1080, TIER.src * 2 / 3)) : TIER.src);
+  const e = pool.find(p => p.clip === c.id), at = toSrc(c, S.t - c.start); if (!S.playing) { warm(a, at, openInput, redraw); if (!e || e.v.readyState < 2 || e.v.seeking || Math.abs(e.v.currentTime - at) > .1) { const f = near(a, at); if (f) return { src: f.b, w: a.w, h: a.h, stamp: f.t }; } }
   if (!e || e.v.readyState < 2 || e.v.seeking && !S.playing) return { w: a.w, h: a.h };
   return { src: e.v, w: a.w, h: a.h };
 }
