@@ -1,7 +1,7 @@
 // كلود الذهبي: تطبيق Claude حقك يتحكم في مقص مباشرة، عبر موصل خاص (مجلد connector في المستودع)
-const K = 'maqass-gold', HOME = ''; // HOME: عنوان موصل مقص المشترك، إذا انحط هنا ما يحتاج أحد يركّب موصل
+const K = 'maqass-gold', HOME = 'maqass.wadhahbashaaib.workers.dev'; // HOME: عنوان موصل مقص المشترك، فما يحتاج أحد يركّب موصل
 const rnd = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-let st = { host: HOME, room: '', on: false, eyes: true, used: 0 }; try { st = { ...st, ...JSON.parse(localStorage.getItem(K) || '{}') }; } catch { } if (!/^[\w-]{40,64}$/.test(st.room)) st.room = rnd();
+let st = { host: HOME, room: '', on: false, eyes: true, used: 0 }; try { st = { ...st, ...JSON.parse(localStorage.getItem(K) || '{}') }; } catch { } st.host ||= HOME; if (!/^[\w-]{40,64}$/.test(st.room)) st.room = rnd();
 const save = () => { try { localStorage.setItem(K, JSON.stringify(st)); } catch { } };
 let A, ws, tm, beat, tries = 0, chain = Promise.resolve(), snapT, lastSnap = '', seen = (() => { try { return JSON.parse(sessionStorage.getItem(K + '-seen') || '[]'); } catch { return []; } })(); const jobs = new Map(); let jn = 0;
 export const G = { state: 'off', log: [], get host() { return st.host; }, get on() { return st.on; }, get eyes() { return st.eyes; }, get used() { return st.used; }, get link() { return st.host ? `https://${st.host}/${st.room}/mcp` : ''; } };
