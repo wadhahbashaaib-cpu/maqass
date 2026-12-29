@@ -91,3 +91,9 @@ let pnw, pnq = Promise.resolve(); export function drawLike(img, o, prog, max = 1
   const k = Math.min(1, max / Math.max(img.width, img.height)), w = Math.max(8, Math.round(img.width * k)), h = Math.max(8, Math.round(img.height * k)), c = new OffscreenCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data; pnw ||= new Worker(new URL('./draw-worker.js', import.meta.url));
   pnw.onerror = e => { pnw = null; no(new Error(e.message || 'تعذّر الرسم')); }; pnw.onmessage = ({ data: m }) => { if (m.p != null) return prog?.(m.p); if (m.error) return no(new Error(m.error)); g.putImageData(new ImageData(m.out, w, h), 0, 0); c.convertToBlob({ type: 'image/png' }).then(ok, no); }; pnw.postMessage({ rgba: d, w, h, o });
 })); }
+
+// ---------- رسم الفيديو كامل ----------
+let vw = null, vq = null; const vwork = () => { if (!vw) { vw = new Worker(new URL('./video-draw.js', import.meta.url), { type: 'module' }); vw.onmessage = ({ data }) => vq?.(data); vw.onerror = e => { const q = vq; vw?.terminate(); vw = null; q?.({ error: e.message || 'تعذّر تشغيل محرك الرسم' }); }; } return vw; };
+export const stopVideo = () => vw?.postMessage({ stop: true }), dropVideo = key => vwork().postMessage({ wipe: key });
+export const peekVideo = key => vq ? Promise.resolve(null) : new Promise(ok => { vq = d => { if ('peek' in d || d.error) { vq = null; ok(d.peek || null); } }; vwork().postMessage({ peek: key }); });
+export function drawVideo(m, on) { if (vq) return Promise.reject(new Error('فيه رسم شغّال الآن')); return new Promise((ok, no) => { const go = m => { vq = d => { if (d.done || d.stopped) { vq = null; ok(d); } else if (d.error) { if (/^gpu:/.test(d.error) && !m.cpu) { console.warn(d.error); return go({ ...m, cpu: true }); } vq = null; no(new Error(d.error)); } else on(d); }; vwork().postMessage(m); }; go(m); }); }
