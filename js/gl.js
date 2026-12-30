@@ -14,7 +14,7 @@ export const FILTERS = {
 };
 export const FX = {
   none: 'بدون', zoomin: 'نبضة تقريب', shake: 'اهتزاز', rgb: 'انفصال ألوان', glitch: 'تشويش رقمي', vhs: 'شريط VHS', film: 'فيلم قديم', blur: 'ضبابي',
-  glow: 'توهج حالم', pixel: 'بكسل', mirror: 'مرآة', wave: 'تموّج', strobe: 'وميض', edge: 'حواف نيون', leak: 'تسرّب ضوء', fish: 'عين السمكة', tri: 'شاشة ثلاثية', spot: 'بقعة ضوء', anime: 'رسم أنمي', manga: 'مانجا', real: 'سينمائي واقعي'
+  glow: 'توهج حالم', pixel: 'بكسل', mirror: 'مرآة', wave: 'تموّج', strobe: 'وميض', edge: 'حواف نيون', leak: 'تسرّب ضوء', fish: 'عين السمكة', tri: 'شاشة ثلاثية', spot: 'بقعة ضوء', anime: 'رسم أنمي', manga: 'مانجا', real: 'سينمائي واقعي', studio: 'تصوير استوديو أنمي'
 };
 export const TRANS = {
   fade: 'تلاشي', black: 'عبر الأسود', white: 'وميض أبيض', push: 'دفع', slide: 'انزلاق', up: 'للأعلى', zoom: 'تقريب', whip: 'حركة خاطفة', circle: 'دائرة', wipe: 'مسح',
@@ -87,6 +87,11 @@ vec4 fxs(vec2 p){float a=X;vec2 c=R*.5,u=p/R;float m=min(R.x,R.y);
     float q=l*6.,fl=(floor(q)+smoothstep(.35,.65,fract(q)))/6.,tl=mix(l,fl+.03,.75);
     if(M>18.5){vec2 h=mat2(.7071,-.7071,.7071,.7071)*p/(m/1080.*7.);float dt=length(fract(h)-.5)*1.5;float k=l>.62?1.:l>.3?mix(.35,1.,step(.98-l*1.25,dt)):.06;k*=1.-ed;return vec4(mix(g.rgb,vec3(k)*g.a,a),g.a);}
     vec3 k=bm*(tl/max(l,.02));float lk=dot(k,w);k=mix(vec3(lk),k,1.42);k+=vec3(-.02,-.005,.05)*(1.-smoothstep(.0,.45,lk))+vec3(.05,.03,-.01)*smoothstep(.6,1.,lk);k=mix(k,k*vec3(.13,.1,.17),ed*.92);return vec4(mix(g.rgb,clamp(k,0.,1.)*g.a,min(1.,a*1.25)),g.a);}
+  if(M>20.5){vec3 w=vec3(.3,.59,.11);float W0=max(R.x,R.y);L=max(0.,log2(W0/S/7.));vec3 q0=smp(R*vec2(.16,.2)).rgb,q1=smp(R*vec2(.84,.2)).rgb;float z0=dot(q0,w),z1=dot(q1,w),sd=clamp((z1-z0)*5.,-1.,1.);vec3 lc=mix(q0,q1,sd*.5+.5);lc=mix(vec3(1.),lc/max(.08,max(lc.r,max(lc.g,lc.b))),.6);
+    float r=m*.085;vec3 s=vec3(0),b=vec3(0);L=max(0.,log2(1.+r/S*.16));for(int i=0;i<30;i++){float f=float(i)*2.39996,q=sqrt((float(i)+.5)/30.);vec3 c=smp(p+vec2(cos(f),sin(f))*r*q).rgb;b+=c*smoothstep(.8,.94,dot(c,w))*(1.25-q);if(i<12)s+=c;}b/=30.*.6;s/=12.;L=0.;vec4 g=smp(p);vec3 k=g.rgb;float l0=dot(k,w);
+    vec2 d=normalize(vec2(sd*.7,-.75));float t=dot(u-.5,d),ry=1.-smoothstep(0.,1.05,length((u-vec2(.5+sd*.5,-.04))*vec2(1.,.9)));
+    k=mix(k,k*k*(3.-2.*k),.3*a);k*=mix(vec3(1.),vec3(.42,.48,.7),a*smoothstep(-.02,.62,-t));k*=1.+lc*.5*a*ry*(1.-smoothstep(.35,.8,l0));k=mix(k,max(k,s*.92),.16*a);
+    vec3 bc=b*mix(vec3(1.),vec3(1.12,.92,.7),step(b.b,b.r*.97));k=1.-(1.-k)*(1.-clamp(bc*1.8*a,0.,.88)*(.35+.65*smoothstep(0.,.25,l0)));float l=dot(k,w);k=mix(k,mix(vec3(l),k,1.12),a);return vec4(clamp(k,0.,1.)*g.a,g.a);}
   if(M>19.5){vec4 g=smp(p);float r=m*.02;vec4 s=vec4(0);L=max(0.,log2(1.+r/S*.5));for(int i=0;i<12;i++){float f=float(i)*2.4;s+=smp(p+vec2(cos(f),sin(f))*r*sqrt((float(i)+.5)/12.));}s/=12.;L=0.;float l=dot(g.rgb,vec3(.3,.59,.11));vec3 k=g.rgb;k=k*k*(3.-2.*k)*.55+k*.45;k=mix(vec3(l),k,.9);k+=vec3(-.025,.008,.03)*(1.-l)*(1.-l)+vec3(.035,.012,-.03)*l;k+=max(s.rgb-.62,0.)*vec3(1.1,.55,.3);float n=H(floor(p/max(1.,m/1080.))+fract(floor(I*24.)*.37)*91.)-.5;k+=n*.055*(1.-abs(l*2.-1.)*.6);k*=1.-.28*smoothstep(.4,1.,length((u-.5)*1.35));float bh=max(0.,.5-R.x/R.y/2.39*.5);if(R.x>R.y)k*=smoothstep(bh-.001,bh+.001,u.y)*smoothstep(bh-.001,bh+.001,1.-u.y);return vec4(mix(g.rgb,clamp(k,0.,1.)*g.a,min(1.,a*1.3)),g.a);}
   vec4 g=smp(p);float d=distance(u*R/m,(vec2(.5)+vec2(sin(I*.9)*.18,cos(I*1.1)*.12))*R/m);return vec4(g.rgb*mix(1.,mix(1.15,.12,smoothstep(.22,.55,d)),a),g.a);}
 void main(){vec2 p=vec2(v.x,1.-v.y)*R;vec4 c=fxs(p);float a=max(c.a,1e-4);vec3 k=c.rgb/a;
