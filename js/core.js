@@ -81,4 +81,4 @@ export async function idb(store, op, ...a) {
   const d = await db(); return new Promise((ok, no) => { const tx = d.transaction(store, op === 'get' || op === 'getAll' ? 'readonly' : 'readwrite'), r = tx.objectStore(store)[op](...a); tx.oncomplete = () => ok(r.result); tx.onerror = tx.onabort = () => no(tx.error); });
 }
 let st, sh; export const save = () => { clearTimeout(st); st = setTimeout(() => idb('kv', 'put', snap(), 'project').catch(() => {}), 500); clearTimeout(sh); sh = setTimeout(() => { let f = Math.max(0, U.i - 40), z = Math.min(U.a.length, U.i + 15), n = 0; for (let i = z - 1; i >= f; i--) { n += U.a[i].length; if (n > 6e6 && i < U.i) { f = i + 1; break; } } idb('kv', 'put', { a: U.a.slice(f, z), i: U.i - f }, 'history').catch(() => {}); }, 1500); };
-export const saveAsset = a => idb('assets', 'put', { id: a.id, name: a.name, kind: a.kind, blob: a.blob, words: a.words, wordsKey: a.wordsKey, gen: a.gen }, a.id).catch(() => {});
+export const saveAsset = a => idb('assets', 'put', { id: a.id, name: a.name, kind: a.kind, blob: a.blob, words: a.words, wordsKey: a.wordsKey, gen: a.gen, ...(a.hero ? { hero: a.hero } : {}) }, a.id).catch(() => {});
