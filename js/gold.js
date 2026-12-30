@@ -37,7 +37,7 @@ const bad = e => ({ content: [{ type: 'text', text: 'error: ' + (e?.message || e
 
 function take(m) {
   tx({ t: 'ack', id: m.id }); if (seen.includes(m.id)) { if (m.late) tx({ t: 'res', id: m.id, r: {} }); return; } seen.push(m.id); seen = seen.slice(-60); try { sessionStorage.setItem(K + '-seen', JSON.stringify(seen)); } catch { }
-  const T = A.tools().find(t => t.name === m.name) || WAIT.find(t => t.name === m.name), back = r => tx({ t: 'res', id: m.id, r }); if (!T) return back(bad('unknown tool'));
+  const T = A.tools().find(t => t.name === m.name) || WAIT.find(t => t.name === m.name), back = r => tx({ t: 'res', id: m.id, r }); if (!T) return back(bad(/_scene$/.test(m.name) ? 'Drawing with code is closed. Use hero_picture for the main characters, draw_options for places, animate_action for movement.' : 'unknown tool'));
   if (!st.used) A.changed(); st.used++; save(); const line = { name: m.name, text: A.label(m.name, m.args), s: 'run', at: Date.now() }; if (m.name !== 'wait') { G.log.push(line); G.log = G.log.slice(-40); A.busy(true, line); }
   const end = s => { line.s = s; if (m.name !== 'wait') A.busy(false, line); };
   if (m.name === 'wait') { const j = jobs.get(String(m.args?.job)); if (!j) return back(bad('no such job')); return hold(j, back); }
