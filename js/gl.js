@@ -190,7 +190,7 @@ export class Renderer {
     // نحتفظ بآخر إطار لكل مقطع حتى لا تظهر شاشة سوداء أثناء البحث
     const id = c0.id; let e = src?.tex ? { t: src.tex, ok: true, mip: true, ext: 1 } : this.tex.get(id) || (!src?.src && this.tex.get('last:' + c0.asset));
     if (src?.src && !(src.still && e?.src === src.src)) {
-      if (!e || !this.tex.has(id)) { e = { t: this.mk(true) }; this.tex.set(id, e); if (this.tex.size > 14) for (const [k, x] of this.tex) if (x !== e) { if (![...this.tex.values()].some(y => y !== x && y.t === x.t)) g.deleteTexture(x.t); this.tex.delete(k); break; } }
+      if (!e || !this.tex.has(id)) { e = { t: this.mk(true) }; this.tex.set(id, e); if (this.tex.size > 14) for (const [k, x] of this.tex) if (x !== e) { if (![...this.tex].some(([q, y]) => q !== k && y.t === x.t)) g.deleteTexture(x.t); this.tex.delete(k); break; } }
       g.bindTexture(g.TEXTURE_2D, e.t);
       try { g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, src.src); e.mip = false; e.src = src.src; e.ok = true; if (this.keepLast) this.tex.set('last:' + c0.asset, e); } catch { }
     } else if (e) g.bindTexture(g.TEXTURE_2D, e.t); else { if (!this.nil) { this.nil = this.mk(); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 1, 1, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); } g.bindTexture(g.TEXTURE_2D, this.nil); }
@@ -208,6 +208,8 @@ export class Renderer {
     g.uniform3fv(u.G, rgb(bg)); g.uniform1i(u.BGM, base ? (c.fit === 'blur' && !full ? 2 : 1) : 0);
     if (base) g.disable(g.BLEND); else g.enable(g.BLEND); if (src?.tex) { g.bindTexture(g.TEXTURE_2D, src.tex); g.uniform1f(u.LB, 0); } g.drawArrays(g.TRIANGLES, 0, 3);
   }
+  mark() { const g = this.g; if (this.fence) g.deleteSync(this.fence); this.fence = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); this.fAt = performance.now(); g.flush(); }
+  busy() { return !!this.fence && performance.now() - this.fAt < 400 && this.g.getSyncParameter(this.fence, this.g.SYNC_STATUS) !== this.g.SIGNALED; } // كرت الشاشة لسه يرسم اللي قبل: ما نكدّس فوقه
   draw(p, t, get, text, d3) {
     const g = this.g, ov = p.overlays.filter(c => t >= c.start && t < c.start + cdur(c)), deep = ov.some(c => c.adjust || c.blend && c.blend !== 'normal'), A3 = deep && this.two().a; let cur = 0, scr = deep ? A3[0].f : null; const act = p.main.filter(c => t >= c.start - 1e-6 && t < c.start + cdur(c) - 1e-6).slice(-2);
     if (!act.length) { g.bindFramebuffer(g.FRAMEBUFFER, scr); g.viewport(0, 0, this.cv.width, this.cv.height); const n = parseInt(p.bg.slice(1), 16); g.clearColor((n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255, 1); g.clear(g.COLOR_BUFFER_BIT); }

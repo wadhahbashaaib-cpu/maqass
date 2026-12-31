@@ -2,7 +2,7 @@
 import { $, S, PHONE, on, emit, all, find, dur, clamp, commit, place, trackOf, keyTimes } from './core.js'; import { size } from './render.js';
 const sc = $('#sc'), lanes = $('#lanes'), heads = $('#heads'), rul = $('#ruler'), head = $('#head'); let pps = PHONE.matches ? 70 : 90, LH = 46, exp = -9;
 const pad = () => PHONE.matches ? sc.clientWidth / 2 : 14, fmt = t => `${t / 60 | 0}:${String(t % 60 | 0).padStart(2, '0')}`;
-export const ICON = { video: 'فيديو', image: 'صورة', audio: 'صوت', text: 'نص', shape: 'شكل', draw: 'رسم' };
+export const ICON = { video: 'فيديو', image: 'صورة', audio: 'صوت', text: 'نص', shape: 'شكل', draw: 'رسم', adjust: 'طبقة تلوين', camera: 'كاميرا' };
 const label = c => c.type === 'text' ? c.text.split('\n')[0] : c.name || ICON[c.type];
 
 export function build() {

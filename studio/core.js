@@ -16,7 +16,8 @@ export function place(c, at) { // يحط المقطع في طبقة فاضية،
 
 // ---------- الإطارات المفتاحية ومنحنيات الحركة ----------
 export const EASE = { lin: ['ثابتة', t => t], in: ['تبدأ بهدوء', t => t ** 3], out: ['توقف بهدوء', t => 1 - (1 - t) ** 3], io: ['ناعمة', t => t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2], back: ['ترتد', t => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2], bounce: ['تنطّ', t => { const n = 7.5625, d = 2.75; return t < 1 / d ? n * t * t : t < 2 / d ? n * (t -= 1.5 / d) * t + .75 : t < 2.5 / d ? n * (t -= 2.25 / d) * t + .9375 : n * (t -= 2.625 / d) * t + .984375; }], hold: ['قفز', t => t < 1 ? 0 : 1] };
-export function val(c, k, t = S.t) { const K = c.keys[k]; if (!K?.length) return c.p[k]; const u = t - c.start; if (u <= K[0].t) return K[0].v; for (let i = 0; i < K.length - 1; i++) { const a = K[i], b = K[i + 1]; if (u < b.t) return a.v + (b.v - a.v) * (EASE[a.e] || EASE.io)[1]((u - a.t) / (b.t - a.t)); } return K.at(-1).v; }
+export const BZ = [.6, 0, .2, 1], bez = (b, x) => { const [p, q, r, s] = b, f = (a, c, u) => 3 * (1 - u) * (1 - u) * u * a + 3 * (1 - u) * u * u * c + u * u * u; let lo = 0, hi = 1, u = x; for (let i = 0; i < 22; i++) { u = (lo + hi) / 2; if (f(p, r, u) < x) lo = u; else hi = u; } return f(q, s, u); }; // منحنى تسحبه بيدك
+export function val(c, k, t = S.t) { const K = c.keys[k]; if (!K?.length) return c.p[k] ?? 0; let u = t - c.start; if (u <= K[0].t) return K[0].v; const L = K.at(-1).t - K[0].t; if (c.loop && L > .01 && u > K.at(-1).t) { const n = (u - K[0].t) / L, f = n % 1; u = K[0].t + (c.loop === 'pp' && Math.floor(n) % 2 ? 1 - f : f) * L; } for (let i = 0; i < K.length - 1; i++) { const a = K[i], b = K[i + 1]; if (u < b.t) { const x = (u - a.t) / (b.t - a.t); return a.v + (b.v - a.v) * (a.e === 'cu' ? bez(a.b || BZ, x) : (EASE[a.e] || EASE.io)[1](x)); } } return K.at(-1).v; }
 const near = () => .5 / S.P.fps; export const keyAt = (c, k, t = S.t) => c.keys[k]?.find(q => Math.abs(q.t - (t - c.start)) < near());
 export function putKey(c, k, v, t = S.t, e = c.e) { const K = c.keys[k] ||= [], q = keyAt(c, k, t); if (q) q.v = v; else { K.push({ t: Math.max(0, t - c.start), v, e }); K.sort((a, b) => a.t - b.t); } }
 export const setP = (c, k, v) => c.keys[k]?.length ? putKey(c, k, v) : c.p[k] = v;
@@ -41,7 +42,8 @@ export const fresh = P => { S.P = P; H = [cp(P)]; hi = 0; S.t = 0; S.sel = null;
 // ---------- الحفظ في الجهاز ----------
 const db = new Promise((ok, no) => { const r = indexedDB.open('maqass-studio', 1); r.onupgradeneeded = () => { r.result.createObjectStore('p'); r.result.createObjectStore('a'); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const tx = async (s, m, f) => { const q = f((await db).transaction(s, m).objectStore(s)); return new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); };
-let tm; export function save() { clearTimeout(tm); tm = setTimeout(() => tx('p', 'readwrite', s => s.put(S.P, 'now')).catch(() => emit('nosave')), 700); }
-export const keep = a => { const { url, ...o } = a; return tx('a', 'readwrite', s => s.put(o, a.id)).catch(() => emit('nosave')); };
-export async function load() { const P = await tx('p', 'readonly', s => s.get('now')).catch(() => null); if (!P) return null; for (const a of await tx('a', 'readonly', s => s.getAll())) if (P.tracks.some(t => t.clips.some(c => c.asset === a.id))) S.A.set(a.id, { ...a, url: URL.createObjectURL(a.blob) }); return P; }
-addEventListener('pagehide', () => S.P && tx('p', 'readwrite', s => s.put(S.P, 'now')).catch(() => { }));
+let tm; export function save() { if (S.guest) return; clearTimeout(tm); tm = setTimeout(() => tx('p', 'readwrite', s => s.put(S.P, 'now')).catch(() => emit('nosave')), 700); }
+export const flush = () => { clearTimeout(tm); return S.guest ? 0 : tx('p', 'readwrite', s => s.put(S.P, 'now')).catch(() => { }); };
+export const keep = a => { if (S.guest) return; const { url, ...o } = a; return tx('a', 'readwrite', s => s.put(o, a.id)).catch(() => emit('nosave')); };
+export async function load() { const P = await tx('p', 'readonly', s => s.get('now')).catch(() => null); if (!P) return null; for (const a of await tx('a', 'readonly', s => s.getAll())) if (P.tracks.some(t => t.clips.some(c => c.asset === a.id || c.g?.lut === a.id))) S.A.set(a.id, { ...a, url: URL.createObjectURL(a.blob) }); return P; }
+addEventListener('pagehide', () => S.P && !S.guest && tx('p', 'readwrite', s => s.put(S.P, 'now')).catch(() => { }));

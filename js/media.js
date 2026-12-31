@@ -125,7 +125,7 @@ export function syncVideos(t, playing) {
   for (const c of soon) { const { v } = take(c, S.assets.get(c.asset), busy); if (!v.paused) v.pause(); if (Math.abs(v.currentTime - c.in) > .03 && !v.seeking) v.currentTime = c.in; }
 }
 export function previewSource(c) {
-  const a = S.assets.get(c.asset); if (!a) return null; if (a.kind === 'image') return { src: a.img, w: a.w, h: a.h, still: true };
+  const a = S.assets.get(c.asset); if (!a) return null; if (a.kind === 'image') { const L = c.live, ok = k => !!S.assets.get(k)?.img; return { src: L && (!L.of || L.of === c.asset) && ok(L.asset) && ok(L.plate) && (!L.cut || ok(L.cut)) && a.thumbs?.[0] || a.img, w: a.w, h: a.h, still: true }; } // الرسمة الحية تنرسم من طبقاتها، فما نرسل صورتها الكاملة لكرت الشاشة على الفاضي
   if (a.kind === 'scene') return sceneSource(c.id, a, clamp(toSrc(c, S.t - c.start), c.in, c.out - .001), S.playing ? (Math.min(1080, TIER.src * 2 / 3)) : TIER.src);
   const e = pool.find(p => p.clip === c.id), at = toSrc(c, S.t - c.start); if (!S.playing) { warm(a, at, openInput, redraw); if (!e || e.v.readyState < 2 || e.v.seeking || Math.abs(e.v.currentTime - at) > .1) { const f = near(a, at); if (f) return { src: f.b, w: a.w, h: a.h, stamp: f.t }; } }
   if (!e || e.v.readyState < 2 || e.v.seeking && !S.playing) return { w: a.w, h: a.h };
