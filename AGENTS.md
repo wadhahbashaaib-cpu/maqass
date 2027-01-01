@@ -20,6 +20,9 @@ Live: https://wadhahbashaaib-cpu.github.io/maqass/ (workshop: `/studio/`)
 7. Do not work around the limits of free services. When a quota ends, fall back to the on-device path and say so.
 8. No copyrighted songs or shows without permission. No cloning of real people's voices.
 
+## Licence
+Code is MIT (`LICENSE`). Hero artwork is all rights reserved (`heroes/LICENSE.md`). Third-party code, models and characters keep their own licences: check the licence before adding anything.
+
 ## Working in turns
 - `git pull` first. One agent works at a time; push before handing over.
 - Small commits, one topic each, with a message that says what changed and why.
